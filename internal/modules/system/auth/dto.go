@@ -1,9 +1,11 @@
 package auth
 
 type LoginRequest struct {
-	TenantCode string `json:"tenantCode"`
-	Username   string `json:"username" binding:"required"`
-	Password   string `json:"password" binding:"required"`
+	TenantCode  string `json:"tenantCode"`
+	Username    string `json:"username" binding:"required"`
+	Password    string `json:"password" binding:"required"`
+	CaptchaID   string `json:"captchaId"`
+	CaptchaCode string `json:"captchaCode"`
 }
 
 type RefreshRequest struct {

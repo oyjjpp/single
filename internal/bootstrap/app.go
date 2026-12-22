@@ -11,16 +11,19 @@ import (
 
 	"go.uber.org/zap"
 
+	"admin-system/internal/modules/system/job"
 	platformauth "admin-system/internal/platform/auth"
 	"admin-system/internal/platform/cache"
 	"admin-system/internal/platform/logger"
+	"admin-system/internal/platform/metrics"
 	"admin-system/internal/platform/permission"
 )
 
 type App struct {
-	cfg    *Config
-	log    *zap.Logger
-	server *http.Server
+	cfg       *Config
+	log       *zap.Logger
+	server    *http.Server
+	scheduler *job.Scheduler
 }
 
 func NewApp() (*App, error) {
@@ -60,13 +63,17 @@ func NewApp() (*App, error) {
 	tokens := platformauth.NewTokenManager(cfg.JWT.Issuer, cfg.JWT.Secret, cfg.JWT.AccessTTL, cfg.JWT.RefreshTTL)
 	permissionService := permission.NewService(db, cacheClient)
 
-	engine, err := NewRouter(RouterDeps{
+	_ = cacheClient.DeleteByPrefix(context.Background(), "admin:menus:")
+	_ = cacheClient.DeleteByPrefix(context.Background(), "admin:permission:")
+
+	runtime, err := NewRouter(RouterDeps{
 		Config:     cfg,
 		Log:        log,
 		DB:         db,
 		Tokens:     tokens,
 		Cache:      cacheClient,
 		Permission: permissionService,
+		Metrics:    metrics.NewCollector(),
 	})
 	if err != nil {
 		return nil, err
@@ -74,14 +81,14 @@ func NewApp() (*App, error) {
 
 	server := &http.Server{
 		Addr:           cfg.App.HTTPAddr,
-		Handler:        engine,
+		Handler:        runtime.Engine,
 		ReadTimeout:    cfg.HTTP.ReadTimeout,
 		WriteTimeout:   cfg.HTTP.WriteTimeout,
 		IdleTimeout:    cfg.HTTP.IdleTimeout,
 		MaxHeaderBytes: cfg.HTTP.MaxHeaderBytes,
 	}
 
-	return &App{cfg: cfg, log: log, server: server}, nil
+	return &App{cfg: cfg, log: log, server: server, scheduler: runtime.Scheduler}, nil
 }
 
 func (a *App) Run() error {
@@ -105,6 +112,9 @@ func (a *App) Run() error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if a.scheduler != nil {
+		a.scheduler.Stop()
+	}
 	if err := a.server.Shutdown(ctx); err != nil {
 		return fmt.Errorf("shutdown: %w", err)
 	}

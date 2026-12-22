@@ -561,3 +561,143 @@ export async function updateConfig(id: number, payload: ConfigSavePayload) {
 export async function deleteConfig(id: number) {
   await http.delete(`/configs/${id}`)
 }
+
+export interface NoticeItem {
+  id: number
+  title: string
+  content: string
+  noticeType: number
+  status: number
+  createdBy: number
+  publishedAt: string
+  createdAt: string
+}
+
+export interface NoticeSavePayload {
+  title: string
+  content: string
+  noticeType: number
+  status: number
+}
+
+export async function fetchNotices(params: Record<string, unknown>) {
+  const { data } = await http.get<ApiBody<PageResult<NoticeItem>>>('/notices', { params })
+  return data.data
+}
+
+export async function fetchPublishedNotices() {
+  const { data } = await http.get<ApiBody<NoticeItem[]>>('/notices/published')
+  return data.data ?? []
+}
+
+export async function createNotice(payload: NoticeSavePayload) {
+  const { data } = await http.post<ApiBody<NoticeItem>>('/notices', payload)
+  return data.data
+}
+
+export async function updateNotice(id: number, payload: NoticeSavePayload) {
+  const { data } = await http.put<ApiBody<NoticeItem>>(`/notices/${id}`, payload)
+  return data.data
+}
+
+export async function updateNoticeStatus(id: number, status: number) {
+  const { data } = await http.put<ApiBody<NoticeItem>>(`/notices/${id}/status`, { status })
+  return data.data
+}
+
+export async function deleteNotice(id: number) {
+  await http.delete(`/notices/${id}`)
+}
+
+export interface JobItem {
+  id: number
+  jobName: string
+  jobCode: string
+  cronExpr: string
+  handler: string
+  status: number
+  remark: string
+  lastRunAt: string
+  createdAt: string
+}
+
+export interface JobSavePayload {
+  jobName: string
+  jobCode: string
+  cronExpr: string
+  handler: string
+  status: number
+  remark: string
+}
+
+export interface JobLogItem {
+  id: number
+  jobId: number
+  jobName: string
+  status: number
+  message: string
+  startedAt: string
+  finishedAt: string
+  durationMs: number
+}
+
+export async function fetchJobs(params: Record<string, unknown>) {
+  const { data } = await http.get<ApiBody<PageResult<JobItem>>>('/jobs', { params })
+  return data.data
+}
+
+export async function fetchJobHandlers() {
+  const { data } = await http.get<ApiBody<string[]>>('/job-handlers')
+  return data.data ?? []
+}
+
+export async function fetchJobLogs(params: Record<string, unknown>) {
+  const { data } = await http.get<ApiBody<PageResult<JobLogItem>>>('/job-logs', { params })
+  return data.data
+}
+
+export async function createJob(payload: JobSavePayload) {
+  const { data } = await http.post<ApiBody<JobItem>>('/jobs', payload)
+  return data.data
+}
+
+export async function updateJob(id: number, payload: JobSavePayload) {
+  const { data } = await http.put<ApiBody<JobItem>>(`/jobs/${id}`, payload)
+  return data.data
+}
+
+export async function updateJobStatus(id: number, status: number) {
+  const { data } = await http.put<ApiBody<JobItem>>(`/jobs/${id}/status`, { status })
+  return data.data
+}
+
+export async function runJob(id: number) {
+  const { data } = await http.post<ApiBody<JobLogItem>>(`/jobs/${id}/run`)
+  return data.data
+}
+
+export async function deleteJob(id: number) {
+  await http.delete(`/jobs/${id}`)
+}
+
+export interface MonitorSnapshot {
+  requestTotal: number
+  errorTotal: number
+  errorRate: number
+  avgLatencyMs: number
+  p95LatencyMs: number
+  uptimeSeconds: number
+  goroutines: number
+  database: { ok: boolean; latencyMs: number; message: string }
+  cache: { ok: boolean; latencyMs: number; message: string }
+}
+
+export async function fetchMonitor() {
+  const { data } = await http.get<ApiBody<MonitorSnapshot>>('/monitor')
+  return data.data
+}
+
+export async function fetchOpenAPI() {
+  const { data } = await http.get<ApiBody<Record<string, unknown>>>('/openapi.json')
+  return data.data
+}

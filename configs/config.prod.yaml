@@ -43,6 +43,10 @@ log:
 migrate:
   enabled: true
 
+captcha:
+  enabled: true
+  ttl: 5m
+
 storage:
   driver: local
   max_size_mb: 10

@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -15,13 +16,19 @@ import (
 	"admin-system/internal/modules/system/department"
 	"admin-system/internal/modules/system/dict"
 	"admin-system/internal/modules/system/file"
+	"admin-system/internal/modules/system/job"
 	"admin-system/internal/modules/system/menu"
+	"admin-system/internal/modules/system/monitor"
+	"admin-system/internal/modules/system/notice"
 	"admin-system/internal/modules/system/onlinesession"
+	"admin-system/internal/modules/system/openapi"
 	"admin-system/internal/modules/system/role"
 	systenant "admin-system/internal/modules/system/tenant"
 	"admin-system/internal/modules/system/user"
 	platformauth "admin-system/internal/platform/auth"
 	"admin-system/internal/platform/cache"
+	"admin-system/internal/platform/captcha"
+	"admin-system/internal/platform/metrics"
 	"admin-system/internal/platform/middleware"
 	"admin-system/internal/platform/permission"
 	"admin-system/internal/platform/session"
@@ -36,11 +43,20 @@ type RouterDeps struct {
 	Tokens     *platformauth.TokenManager
 	Cache      cache.Store
 	Permission *permission.Service
+	Metrics    *metrics.Collector
 }
 
-func NewRouter(deps RouterDeps) (*gin.Engine, error) {
+type Runtime struct {
+	Engine    *gin.Engine
+	Scheduler *job.Scheduler
+}
+
+func NewRouter(deps RouterDeps) (*Runtime, error) {
 	if deps.Config.App.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
+	}
+	if deps.Metrics == nil {
+		deps.Metrics = metrics.NewCollector()
 	}
 
 	r := gin.New()
@@ -49,6 +65,7 @@ func NewRouter(deps RouterDeps) (*gin.Engine, error) {
 		middleware.Recovery(deps.Log),
 		middleware.AccessLog(deps.Log),
 		middleware.CORS(),
+		middleware.Metrics(deps.Metrics),
 	)
 
 	r.GET("/healthz", func(c *gin.Context) {
@@ -68,9 +85,10 @@ func NewRouter(deps RouterDeps) (*gin.Engine, error) {
 	})
 
 	sessionStore := session.NewStore(deps.Cache)
+	captchaService := captcha.NewService(deps.Cache, deps.Config.Captcha.Enabled, deps.Config.Captcha.TTL)
 
 	authRepo := auth.NewRepository(deps.DB)
-	authService := auth.NewService(authRepo, deps.Tokens, deps.Cache, deps.Permission, sessionStore)
+	authService := auth.NewService(authRepo, deps.Tokens, deps.Cache, deps.Permission, sessionStore, captchaService)
 	authHandler := auth.NewHandler(authService)
 
 	menuRepo := menu.NewRepository(deps.DB)
@@ -125,6 +143,22 @@ func NewRouter(deps RouterDeps) (*gin.Engine, error) {
 	fileService := file.NewService(fileRepo, objectStore, int64(deps.Config.Storage.MaxSizeMB)<<20)
 	fileHandler := file.NewHandler(fileService)
 
+	noticeRepo := notice.NewRepository(deps.DB)
+	noticeService := notice.NewService(noticeRepo)
+	noticeHandler := notice.NewHandler(noticeService)
+
+	jobRepo := job.NewRepository(deps.DB)
+	jobService := job.NewService(jobRepo)
+	jobHandler := job.NewHandler(jobService)
+	scheduler := job.NewScheduler(jobRepo, jobService, deps.Log)
+	jobService.SetReloader(scheduler)
+	if err := scheduler.Start(context.Background()); err != nil {
+		return nil, err
+	}
+
+	monitorHandler := monitor.NewHandler(monitor.NewService(deps.DB, deps.Cache, deps.Metrics))
+	openapiHandler := openapi.NewHandler()
+
 	require := func(code string) gin.HandlerFunc {
 		return middleware.RequirePermission(deps.Permission, code)
 	}
@@ -134,6 +168,7 @@ func NewRouter(deps RouterDeps) (*gin.Engine, error) {
 		api.POST("/auth/login", authHandler.Login)
 		api.POST("/auth/refresh", authHandler.Refresh)
 		api.GET("/public/site-config", configHandler.PublicSite)
+		api.GET("/public/captcha", authHandler.Captcha)
 
 		secured := api.Group("")
 		secured.Use(
@@ -221,11 +256,31 @@ func NewRouter(deps RouterDeps) (*gin.Engine, error) {
 			secured.GET("/files/:id/content", fileHandler.Content)
 			secured.GET("/files/:id/download", require("system:file:download"), fileHandler.Download)
 			secured.DELETE("/files/:id", require("system:file:delete"), fileHandler.Delete)
+
+			secured.GET("/notices/published", noticeHandler.Published)
+			secured.GET("/notices", require("system:notice:list"), noticeHandler.List)
+			secured.POST("/notices", require("system:notice:create"), noticeHandler.Create)
+			secured.PUT("/notices/:id", require("system:notice:update"), noticeHandler.Update)
+			secured.PUT("/notices/:id/status", require("system:notice:update"), noticeHandler.UpdateStatus)
+			secured.DELETE("/notices/:id", require("system:notice:delete"), noticeHandler.Delete)
+
+			secured.GET("/jobs", require("system:job:list"), jobHandler.List)
+			secured.GET("/job-handlers", require("system:job:list"), jobHandler.Handlers)
+			secured.GET("/job-logs", require("system:job:list"), jobHandler.Logs)
+			secured.POST("/jobs", require("system:job:create"), jobHandler.Create)
+			secured.PUT("/jobs/:id", require("system:job:update"), jobHandler.Update)
+			secured.PUT("/jobs/:id/status", require("system:job:update"), jobHandler.UpdateStatus)
+			secured.POST("/jobs/:id/run", require("system:job:run"), jobHandler.Run)
+			secured.DELETE("/jobs/:id", require("system:job:delete"), jobHandler.Delete)
+
+			secured.GET("/openapi.json", require("system:openapi:list"), openapiHandler.Document)
+			secured.GET("/monitor", require("system:monitor:list"), monitorHandler.Snapshot)
 		}
 	}
 
 	if err := RegisterStatic(r); err != nil {
+		scheduler.Stop()
 		return nil, err
 	}
-	return r, nil
+	return &Runtime{Engine: r, Scheduler: scheduler}, nil
 }

@@ -23,6 +23,7 @@ type Config struct {
 	Log      LogConfig      `mapstructure:"log"`
 	Migrate  MigrateConfig  `mapstructure:"migrate"`
 	Storage  StorageConfig  `mapstructure:"storage"`
+	Captcha  CaptchaConfig  `mapstructure:"captcha"`
 }
 
 type AppConfig struct {
@@ -78,6 +79,11 @@ type LogConfig struct {
 
 type MigrateConfig struct {
 	Enabled bool `mapstructure:"enabled"`
+}
+
+type CaptchaConfig struct {
+	Enabled bool          `mapstructure:"enabled"`
+	TTL     time.Duration `mapstructure:"ttl"`
 }
 
 type StorageConfig struct {
@@ -196,6 +202,12 @@ func LoadConfig() (*Config, error) {
 	if cfg.Storage.MaxSizeMB <= 0 {
 		cfg.Storage.MaxSizeMB = 10
 	}
+	if cfg.Captcha.TTL <= 0 {
+		cfg.Captcha.TTL = 5 * time.Minute
+	}
+	if !v.IsSet("captcha.enabled") {
+		cfg.Captcha.Enabled = true
+	}
 	return &cfg, nil
 }
 
@@ -238,4 +250,5 @@ func bindEnv(v *viper.Viper) {
 	_ = v.BindEnv("storage.driver", "STORAGE_DRIVER")
 	_ = v.BindEnv("storage.local_dir", "STORAGE_LOCAL_DIR")
 	_ = v.BindEnv("storage.local.dir", "STORAGE_LOCAL_DIR")
+	_ = v.BindEnv("captcha.enabled", "CAPTCHA_ENABLED")
 }

@@ -1,6 +1,6 @@
 # Admin System
 
-Go + Vue 模块化单体管理后台。当前已具备登录鉴权、RBAC、数据权限、系统管理、审计日志、字典参数、文件管理、用户导入导出、在线会话和租户管理，以及登录后的管理端界面，可作为后续业务模块的基础脚手架。
+Go + Vue 模块化单体管理后台。当前已具备登录鉴权、RBAC、数据权限、系统管理、审计日志、字典参数、文件管理、用户导入导出、在线会话、租户管理、验证码、通知公告、定时任务、接口文档和运行监控，以及登录后的管理端界面，可作为后续业务模块的基础脚手架。
 
 ## 技术栈
 
@@ -16,7 +16,8 @@ Go + Vue 模块化单体管理后台。当前已具备登录鉴权、RBAC、数�
 
 ### 认证与会话
 
-- 租户编码 + 用户名 + 密码登录
+- 租户编码 + 用户名 + 密码登录，默认开启图形验证码
+- 验证码一次性有效，可通过 `captcha.enabled` 关闭
 - Access Token 默认 30 分钟，Refresh Token 默认 7 天
 - 前端在接口返回 401 时自动刷新令牌并重试原请求；刷新失败回到登录页
 - 退出登录后会话失效
@@ -44,7 +45,11 @@ Go + Vue 模块化单体管理后台。当前已具备登录鉴权、RBAC、数�
 - 接口资源：登记 HTTP 方法、路径和权限码
 - 字典：字典类型和字典数据维护；登录用户可按类型编码读取启用选项。状态列和筛选项使用 `sys_normal_disable`
 - 系统参数：按名称、参数键维护配置项。站点名称读取 `site.name`，登录页和登录后布局同步展示
-- 文件：本地磁盘存储，按租户隔离元数据和下载；支持上传、下载、删除。头像上传对已登录用户开放，预览接口仅返回当前租户图片
+- 文件：按租户隔离元数据和下载；支持上传、下载、删除。头像上传对已登录用户开放，预览接口仅返回当前租户图片。存储后端可切换本地、阿里云、腾讯云、华为云
+- 通知公告：维护通知/公告，支持草稿和发布；已发布内容展示在工作台
+- 定时任务：按 Cron 调度内置处理器，支持启停、立即执行和执行记录
+- 接口文档：提供 OpenAPI JSON，管理端可查看和下载
+- 运行监控：查看请求量、错误率、延迟，以及数据库和缓存状态
 
 ### 审计与个人中心
 
@@ -115,7 +120,7 @@ make build
 表结构和种子 SQL 见 [`docs/sql`](docs/sql/README.md)。
 
 - 最终 DDL：[`docs/sql/schema.sql`](docs/sql/schema.sql)
-- 种子数据：`docs/sql/000002` 到 `000007` 的 `*.up.sql`
+- 种子数据：`docs/sql/000002` 到 `000008` 的 `*.up.sql`
 - 运行时迁移脚本仍在 `migrations/`
 
 默认种子包含：
@@ -145,6 +150,10 @@ make build
 | `/system/session` | 在线会话 |
 | `/system/tenant` | 租户管理 |
 | `/system/file` | 文件管理 |
+| `/system/notice` | 通知公告 |
+| `/system/job` | 定时任务 |
+| `/system/openapi` | 接口文档 |
+| `/system/monitor` | 运行监控 |
 | `/audit/operation` | 操作日志 |
 | `/audit/login` | 登录日志 |
 
@@ -154,6 +163,7 @@ make build
 | --- | --- | --- |
 | GET | `/healthz` | 存活检查 |
 | GET | `/readyz` | 就绪检查 |
+| GET | `/api/v1/admin/public/captcha` | 获取登录验证码 |
 | POST | `/api/v1/admin/auth/login` | 登录 |
 | POST | `/api/v1/admin/auth/refresh` | 刷新 Token |
 | POST | `/api/v1/admin/auth/logout` | 退出 |
@@ -178,12 +188,17 @@ make build
 | GET | `/api/v1/admin/dict-options` | 按类型编码读取启用中的字典选项 |
 | GET/POST/PUT/DELETE | `/api/v1/admin/configs` | 系统参数增删改查 |
 | GET/POST/DELETE | `/api/v1/admin/files` | 文件列表、上传、预览、下载和删除 |
+| GET/POST/PUT/DELETE | `/api/v1/admin/notices` | 通知公告增删改查、发布撤回 |
+| GET/POST/PUT/DELETE | `/api/v1/admin/jobs` | 定时任务增删改查、启停和立即执行 |
+| GET | `/api/v1/admin/job-logs` | 任务执行记录 |
+| GET | `/api/v1/admin/openapi.json` | OpenAPI 文档 |
+| GET | `/api/v1/admin/monitor` | 运行监控快照 |
 
 ## 配置
 
 默认读取 `configs/config.yaml`。`APP_ENV=production` 时读取 `configs/config.prod.yaml`。
 
-可用环境变量覆盖：`DATABASE_DRIVER`、`DATABASE_DSN`、`MYSQL_DSN`、`CACHE_DRIVER`、`REDIS_ADDR`、`REDIS_PASSWORD`、`JWT_SECRET`、`HTTP_ADDR`、`STORAGE_DRIVER`、`STORAGE_LOCAL_DIR`。
+可用环境变量覆盖：`DATABASE_DRIVER`、`DATABASE_DSN`、`MYSQL_DSN`、`CACHE_DRIVER`、`REDIS_ADDR`、`REDIS_PASSWORD`、`JWT_SECRET`、`HTTP_ADDR`、`STORAGE_DRIVER`、`STORAGE_LOCAL_DIR`、`CAPTCHA_ENABLED`。
 
 生产环境必须通过环境变量注入数据库 DSN 和 JWT 密钥，不要把真实密钥提交到仓库。
 
@@ -211,9 +226,4 @@ PostgreSQL 可用 `docker compose --profile postgres up -d` 启动，映射端�
 
 ## 后续阶段
 
-当前尚未提供这些能力：
-
-1. 登录验证码、通知公告
-2. 定时任务、接口文档和运行监控
-
-完整待办见 [`docs/TODO.md`](docs/TODO.md)。
+底座 TODO 中的通用能力已完成。完整清单见 [`docs/TODO.md`](docs/TODO.md)。

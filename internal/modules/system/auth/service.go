@@ -11,6 +11,7 @@ import (
 
 	platformauth "admin-system/internal/platform/auth"
 	"admin-system/internal/platform/cache"
+	"admin-system/internal/platform/captcha"
 	"admin-system/internal/platform/permission"
 	"admin-system/internal/platform/session"
 	"admin-system/internal/shared/constants"
@@ -26,15 +27,24 @@ type Service struct {
 	cache      cache.Store
 	permission *permission.Service
 	sessions   *session.Store
+	captcha    *captcha.Service
 }
 
-func NewService(repo *Repository, tokens *platformauth.TokenManager, cacheClient cache.Store, permissionService *permission.Service, sessions *session.Store) *Service {
-	return &Service{repo: repo, tokens: tokens, cache: cacheClient, permission: permissionService, sessions: sessions}
+func NewService(repo *Repository, tokens *platformauth.TokenManager, cacheClient cache.Store, permissionService *permission.Service, sessions *session.Store, captchaService *captcha.Service) *Service {
+	return &Service{repo: repo, tokens: tokens, cache: cacheClient, permission: permissionService, sessions: sessions, captcha: captchaService}
+}
+
+func (s *Service) Captcha(ctx context.Context) (*captcha.Challenge, error) {
+	return s.captcha.Issue(ctx)
 }
 
 func (s *Service) Login(ctx context.Context, req LoginRequest, ip, userAgent string) (*TokenResponse, error) {
 	tenantCode := utils.FirstNonEmpty(req.TenantCode, constants.DefaultTenantCode)
 	failKey := cache.LoginFailKey(ip, req.Username)
+	if s.captcha != nil && s.captcha.Enabled() && !s.captcha.Verify(ctx, req.CaptchaID, req.CaptchaCode) {
+		s.recordFailure(ctx, 0, 0, req.Username, ip, userAgent, "验证码错误")
+		return nil, apperrors.BadRequest("验证码错误")
+	}
 	if n, err := s.cache.Get(ctx, failKey); err == nil {
 		if count, convErr := strconv.Atoi(n); convErr == nil && count >= maxLoginFailures {
 			return nil, apperrors.ErrTooManyRequest

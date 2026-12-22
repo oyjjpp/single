@@ -251,3 +251,49 @@ CREATE TABLE sys_file (
     PRIMARY KEY (id),
     KEY idx_tenant_created (tenant_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE sys_notice (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    title VARCHAR(128) NOT NULL,
+    content VARCHAR(4000) NOT NULL,
+    notice_type TINYINT NOT NULL DEFAULT 1 COMMENT '1 notice 2 announcement',
+    status TINYINT NOT NULL DEFAULT 0 COMMENT '0 draft 1 published',
+    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    published_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_tenant_status (tenant_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE sys_job (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    job_name VARCHAR(64) NOT NULL,
+    job_code VARCHAR(64) NOT NULL,
+    cron_expr VARCHAR(64) NOT NULL,
+    handler VARCHAR(64) NOT NULL,
+    status TINYINT NOT NULL DEFAULT 0,
+    remark VARCHAR(255) NOT NULL DEFAULT '',
+    last_run_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_tenant_job_code (tenant_id, job_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE sys_job_log (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    job_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    job_name VARCHAR(64) NOT NULL DEFAULT '',
+    status TINYINT NOT NULL DEFAULT 1,
+    message VARCHAR(512) NOT NULL DEFAULT '',
+    started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    finished_at DATETIME NULL,
+    duration_ms INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    KEY idx_tenant_job (tenant_id, job_id),
+    KEY idx_started_at (started_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

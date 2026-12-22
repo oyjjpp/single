@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { fetchPublishedNotices, type NoticeItem } from '@/api/system'
 import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
 const userStore = useUserStore()
+const notices = ref<NoticeItem[]>([])
 
 const displayName = computed(() => userStore.profile?.nickname || userStore.profile?.username || '管理员')
 
@@ -18,6 +20,9 @@ const shortcuts = [
   { title: '在线会话', desc: '查看当前登录会话并踢下线', path: '/system/session', permission: 'system:session:list', tone: 'violet' },
   { title: '租户管理', desc: '创建租户并维护启停与有效期', path: '/system/tenant', permission: 'system:tenant:list', tone: 'sand' },
   { title: '文件管理', desc: '上传、下载并按租户隔离文件', path: '/system/file', permission: 'system:file:list', tone: 'blue' },
+  { title: '通知公告', desc: '发布通知并在工作台展示', path: '/system/notice', permission: 'system:notice:list', tone: 'green' },
+  { title: '定时任务', desc: '维护 Cron 任务和执行记录', path: '/system/job', permission: 'system:job:list', tone: 'violet' },
+  { title: '运行监控', desc: '查看请求量、延迟和依赖状态', path: '/system/monitor', permission: 'system:monitor:list', tone: 'sand' },
 ]
 
 const visibleShortcuts = computed(() => shortcuts.filter((item) => userStore.hasPermission(item.permission)))
@@ -27,6 +32,10 @@ const highlights = [
   { title: '审计留痕', desc: '登录与操作日志可追溯', tone: 'green' },
   { title: '模块清晰', desc: '系统能力与业务模块分层', tone: 'sand' },
 ]
+
+onMounted(async () => {
+  notices.value = await fetchPublishedNotices()
+})
 </script>
 
 <template>
@@ -42,6 +51,13 @@ const highlights = [
         <span class="highlight-bar" />
         <h2>{{ item.title }}</h2>
         <p>{{ item.desc }}</p>
+      </article>
+    </section>
+
+    <section v-if="notices.length" class="notices">
+      <article v-for="item in notices" :key="item.id" class="notice">
+        <strong>{{ item.title }}</strong>
+        <p>{{ item.content }}</p>
       </article>
     </section>
 
@@ -100,9 +116,29 @@ const highlights = [
 }
 
 .highlights,
-.shortcuts {
+.shortcuts,
+.notices {
   display: grid;
   gap: 14px;
+}
+
+.notice {
+  padding: 16px 18px;
+  border: 1px solid var(--app-border);
+  border-radius: 18px;
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow);
+}
+
+.notice strong {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.notice p {
+  margin: 0;
+  color: var(--app-muted);
+  line-height: 1.7;
 }
 
 .highlights {

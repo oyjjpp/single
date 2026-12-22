@@ -3,7 +3,7 @@
 本目录保存当前项目需要查阅的 SQL。
 
 - DDL 只保留最终表结构：[`schema.sql`](schema.sql)
-- 种子和权限数据按版本保留 `000002` 到 `000007` 的 `*.up.sql`
+- 种子和权限数据按版本保留 `000002` 到 `000008` 的 `*.up.sql`
 
 服务启动时仍以仓库根目录 `migrations/` 为准。MySQL 使用根目录脚本；PostgreSQL、SQL Server、Oracle 分别使用 `migrations/postgres`、`migrations/sqlserver`、`migrations/oracle`。历史建表和回滚脚本只放在 `migrations/`，不在本目录重复保存。`schema.sql` 仍是 MySQL 最终 DDL。
 
@@ -18,6 +18,7 @@
 | `000005_dict_config_login_log.up.sql` | 字典、系统参数、登录日志相关数据 |
 | `000006_reset_session_tenant.up.sql` | 重置密码、在线会话、租户管理相关数据 |
 | `000007_file_import_export.up.sql` | 文件管理、用户导入导出相关数据 |
+| `000008_notice_job_monitor.up.sql` | 通知公告、定时任务、接口文档和运行监控相关数据 |
 
 ## 当前数据表
 
@@ -41,6 +42,9 @@
 | `sys_dict_data` | 字典数据 |
 | `sys_config` | 系统参数 |
 | `sys_file` | 文件元数据 |
+| `sys_notice` | 通知公告 |
+| `sys_job` | 定时任务 |
+| `sys_job_log` | 任务执行记录 |
 
 ## 默认种子
 
@@ -51,4 +55,4 @@
 - 字典：`sys_normal_disable`，启用=`1`，停用=`0`
 - 参数：`site.name=管理后台`
 
-手工初始化空库时，先执行 `schema.sql`，再按顺序执行 `000002` 到 `000007` 的 `*.up.sql`。已有环境继续使用服务自动迁移即可。
+手工初始化空库时，先执行 `schema.sql`，再按顺序执行 `000002` 到 `000008` 的 `*.up.sql`。已有环境继续使用服务自动迁移即可。

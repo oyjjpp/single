@@ -3,6 +3,7 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Lock, OfficeBuilding, User } from '@element-plus/icons-vue'
+import { fetchCaptcha } from '@/api/auth'
 import { useSiteStore } from '@/stores/site'
 import { useThemeStore } from '@/stores/theme'
 import { useUserStore } from '@/stores/user'
@@ -14,11 +15,15 @@ const userStore = useUserStore()
 const themeStore = useThemeStore()
 const siteStore = useSiteStore()
 const loading = ref(false)
+const captchaEnabled = ref(false)
+const captchaImage = ref('')
 
 const form = reactive({
   tenantCode: 'default',
   username: 'admin',
   password: 'Admin@123456',
+  captchaId: '',
+  captchaCode: '',
 })
 
 const highlights = [
@@ -39,15 +44,30 @@ const highlights = [
   },
 ]
 
+async function loadCaptcha() {
+  try {
+    const result = await fetchCaptcha()
+    captchaEnabled.value = Boolean(result?.enabled)
+    captchaImage.value = result?.image || ''
+    form.captchaId = result?.captchaId || ''
+    form.captchaCode = ''
+  } catch {
+    captchaEnabled.value = false
+  }
+}
+
 async function onSubmit() {
   loading.value = true
   try {
-    await userStore.login(form.username, form.password, form.tenantCode)
+    await userStore.login(form.username, form.password, form.tenantCode, form.captchaId, form.captchaCode)
     addMenuRoutes(router, userStore.menus)
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
     await router.replace(redirect)
   } catch {
-    ElMessage.error('登录失败，请检查账号或密码')
+    ElMessage.error('登录失败，请检查账号、密码或验证码')
+    if (captchaEnabled.value) {
+      await loadCaptcha()
+    }
   } finally {
     loading.value = false
   }
@@ -55,6 +75,7 @@ async function onSubmit() {
 
 onMounted(() => {
   void siteStore.loadPublic(form.tenantCode)
+  void loadCaptcha()
 })
 
 watch(
@@ -148,6 +169,14 @@ watch(
                 <el-icon><Lock /></el-icon>
               </template>
             </el-input>
+          </el-form-item>
+          <el-form-item v-if="captchaEnabled" label="验证码">
+            <div class="captcha-row">
+              <el-input v-model="form.captchaCode" size="large" placeholder="请输入验证码" maxlength="8" />
+              <button class="captcha-image" type="button" @click="loadCaptcha">
+                <img v-if="captchaImage" :src="captchaImage" alt="验证码" />
+              </button>
+            </div>
           </el-form-item>
           <el-button class="submit" type="primary" native-type="submit" size="large" :loading="loading">
             登录
@@ -389,6 +418,29 @@ watch(
 .login-form :deep(.el-input__wrapper.is-focus) {
   background: #fff;
   box-shadow: 0 0 0 1px #8aafff inset;
+}
+
+.captcha-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  gap: 10px;
+  width: 100%;
+}
+
+.captcha-image {
+  height: 40px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: #eef3ff;
+  cursor: pointer;
+}
+
+.captcha-image img {
+  display: block;
+  width: 120px;
+  height: 40px;
 }
 
 .submit {

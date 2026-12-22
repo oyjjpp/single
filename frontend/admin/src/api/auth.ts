@@ -1,7 +1,24 @@
 import { http } from '@/api/http'
 import type { ApiBody, MenuItem, TokenPayload, UserProfile } from '@/types/api'
 
-export async function login(payload: { tenantCode?: string; username: string; password: string }) {
+export interface CaptchaPayload {
+  captchaId: string
+  image: string
+  enabled: boolean
+}
+
+export async function fetchCaptcha() {
+  const { data } = await http.get<ApiBody<CaptchaPayload>>('/public/captcha')
+  return data.data
+}
+
+export async function login(payload: {
+  tenantCode?: string
+  username: string
+  password: string
+  captchaId?: string
+  captchaCode?: string
+}) {
   const { data } = await http.post<ApiBody<TokenPayload>>('/auth/login', payload)
   return data.data
 }

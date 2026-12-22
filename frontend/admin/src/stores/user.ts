@@ -24,8 +24,14 @@ export const useUserStore = defineStore('user', () => {
     return codes.some((item) => permissions.value.includes(item))
   }
 
-  async function login(username: string, password: string, tenantCode = 'default') {
-    const tokens = await loginApi({ username, password, tenantCode })
+  async function login(
+    username: string,
+    password: string,
+    tenantCode = 'default',
+    captchaId = '',
+    captchaCode = '',
+  ) {
+    const tokens = await loginApi({ username, password, tenantCode, captchaId, captchaCode })
     setTokens(tokens.accessToken, tokens.refreshToken)
     await bootstrap()
   }

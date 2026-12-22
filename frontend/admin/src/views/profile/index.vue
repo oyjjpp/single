@@ -172,7 +172,7 @@ onMounted(fillProfile)
     </el-card>
 
     <el-card>
-      <template #header>页面主题</template>
+      <template #header>主题设置</template>
       <el-radio-group :model-value="themeStore.mode" @change="onThemeChange">
         <el-radio-button value="light">浅色模式</el-radio-button>
         <el-radio-button value="dark">深色模式</el-radio-button>
