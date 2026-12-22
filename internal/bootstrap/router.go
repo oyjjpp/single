@@ -8,6 +8,8 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
+	"admin-system/internal/modules/audit/operation_log"
+	"admin-system/internal/modules/system/apiresource"
 	"admin-system/internal/modules/system/auth"
 	"admin-system/internal/modules/system/department"
 	"admin-system/internal/modules/system/menu"
@@ -75,7 +77,18 @@ func NewRouter(deps RouterDeps) (*gin.Engine, error) {
 	roleService := role.NewService(roleRepo, deps.Permission)
 	roleHandler := role.NewHandler(roleService)
 
-	deptHandler := department.NewHandler(deps.DB)
+	deptRepo := department.NewRepository(deps.DB)
+	deptService := department.NewService(deptRepo, deps.Permission)
+	deptHandler := department.NewHandler(deptService)
+
+	apiRepo := apiresource.NewRepository(deps.DB)
+	apiService := apiresource.NewService(apiRepo, deps.Permission)
+	apiHandler := apiresource.NewHandler(apiService)
+
+	opRepo := operation_log.NewRepository(deps.DB)
+	opService := operation_log.NewService(opRepo)
+	opHandler := operation_log.NewHandler(opService)
+
 	require := func(code string) gin.HandlerFunc {
 		return middleware.RequirePermission(deps.Permission, code)
 	}
@@ -86,13 +99,21 @@ func NewRouter(deps RouterDeps) (*gin.Engine, error) {
 		api.POST("/auth/refresh", authHandler.Refresh)
 
 		secured := api.Group("")
-		secured.Use(middleware.Authenticate(deps.Tokens, deps.Cache, deps.DB))
+		secured.Use(
+			middleware.Authenticate(deps.Tokens, deps.Cache, deps.DB),
+			middleware.RequireAPI(deps.Permission),
+			middleware.OperationLog(deps.DB, deps.Log),
+		)
 		{
 			secured.POST("/auth/logout", authHandler.Logout)
 			secured.GET("/auth/me", authHandler.Me)
 			secured.GET("/auth/permissions", authHandler.Permissions)
 			secured.GET("/menus", menuHandler.Current)
-			secured.GET("/departments", deptHandler.List)
+			secured.GET("/departments", deptHandler.Options)
+			secured.GET("/departments/tree", require("system:dept:list"), deptHandler.Tree)
+			secured.POST("/departments", require("system:dept:create"), deptHandler.Create)
+			secured.PUT("/departments/:id", require("system:dept:update"), deptHandler.Update)
+			secured.DELETE("/departments/:id", require("system:dept:delete"), deptHandler.Delete)
 
 			secured.GET("/users", require("system:user:list"), userHandler.List)
 			secured.GET("/users/:id", require("system:user:detail"), userHandler.Detail)
@@ -104,16 +125,27 @@ func NewRouter(deps RouterDeps) (*gin.Engine, error) {
 
 			secured.GET("/roles", require("system:role:list"), roleHandler.List)
 			secured.POST("/roles", require("system:role:create"), roleHandler.Create)
-			secured.PUT("/roles/:id", require("system:role:update"), roleHandler.Update)
-			secured.DELETE("/roles/:id", require("system:role:delete"), roleHandler.Delete)
 			secured.GET("/roles/:id/resources", require("system:role:detail"), roleHandler.Resources)
 			secured.PUT("/roles/:id/resources", require("system:role:assign"), roleHandler.Assign)
+			secured.GET("/roles/:id/data-scope", require("system:role:data-scope"), roleHandler.DataScope)
+			secured.PUT("/roles/:id/data-scope", require("system:role:data-scope"), roleHandler.SaveDataScope)
+			secured.GET("/roles/:id/apis", require("system:role:assign-api"), roleHandler.APIs)
+			secured.PUT("/roles/:id/apis", require("system:role:assign-api"), roleHandler.AssignAPIs)
+			secured.PUT("/roles/:id", require("system:role:update"), roleHandler.Update)
+			secured.DELETE("/roles/:id", require("system:role:delete"), roleHandler.Delete)
 
 			secured.GET("/menus/all", require("system:menu:list"), menuHandler.All)
 			secured.POST("/menus", require("system:menu:create"), menuHandler.Create)
 			secured.PUT("/menus/sort", require("system:menu:update"), menuHandler.Sort)
 			secured.PUT("/menus/:id", require("system:menu:update"), menuHandler.Update)
 			secured.DELETE("/menus/:id", require("system:menu:delete"), menuHandler.Delete)
+
+			secured.GET("/api-resources", require("system:api:list"), apiHandler.List)
+			secured.POST("/api-resources", require("system:api:create"), apiHandler.Create)
+			secured.PUT("/api-resources/:id", require("system:api:update"), apiHandler.Update)
+			secured.DELETE("/api-resources/:id", require("system:api:delete"), apiHandler.Delete)
+
+			secured.GET("/operation-logs", require("system:operation-log:list"), opHandler.List)
 		}
 	}
 

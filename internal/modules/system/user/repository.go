@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 
+	"admin-system/internal/platform/permission"
 	"gorm.io/gorm"
 )
 
@@ -18,8 +19,8 @@ func (r *Repository) DB() *gorm.DB {
 	return r.db
 }
 
-func (r *Repository) List(ctx context.Context, tenantID uint64, query ListQuery) ([]AdminUser, int64, error) {
-	db := r.db.WithContext(ctx).Model(&AdminUser{}).Where("tenant_id = ?", tenantID)
+func (r *Repository) List(ctx context.Context, query ListQuery, scope permission.DataScope) ([]AdminUser, int64, error) {
+	db := permission.ApplyDataScopeColumns(r.db.WithContext(ctx).Model(&AdminUser{}), scope, "dept_id", "id")
 	if query.Keyword != "" {
 		like := "%" + query.Keyword + "%"
 		db = db.Where("username LIKE ? OR nickname LIKE ? OR mobile LIKE ?", like, like, like)

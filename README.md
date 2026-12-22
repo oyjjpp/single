@@ -63,8 +63,11 @@ make build
 | GET | `/api/v1/admin/auth/permissions` | 当前用户权限编码 |
 | GET | `/api/v1/admin/menus` | 当前用户菜单树 |
 | GET/POST/PUT/DELETE | `/api/v1/admin/users` | 用户增删改查、状态、角色分配 |
-| GET/POST/PUT/DELETE | `/api/v1/admin/roles` | 角色增删改查、菜单授权 |
+| GET/POST/PUT/DELETE | `/api/v1/admin/roles` | 角色增删改查、菜单授权、数据权限、API 授权 |
 | GET/POST/PUT/DELETE | `/api/v1/admin/menus` | 管理端菜单增删改查 |
+| GET/POST/PUT/DELETE | `/api/v1/admin/departments` | 部门选项、部门树和增删改查 |
+| GET/POST/PUT/DELETE | `/api/v1/admin/api-resources` | 接口资源登记 |
+| GET | `/api/v1/admin/operation-logs` | 操作日志查询 |
 
 未匹配的 `/api` 路径返回 JSON 404，其它路径回退到 Vue SPA。
 
@@ -80,6 +83,6 @@ make build
 
 按设计方案继续推进：
 
-1. 部门管理
-2. API 权限与数据权限
-3. 租户管理、审计日志和运维能力
+1. 字典与系统参数
+2. 登录日志查询页
+3. 租户管理、文件、定时任务和接口文档

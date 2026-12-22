@@ -89,6 +89,53 @@ export interface DeptItem {
   id: number
   parentId: number
   deptName: string
+  leaderUserId?: number
+  sort?: number
+  status?: number
+  children?: DeptItem[]
+}
+
+export interface DeptSavePayload {
+  parentId: number
+  deptName: string
+  leaderUserId: number
+  sort: number
+  status: number
+}
+
+export interface ApiResourceItem {
+  id: number
+  apiName: string
+  apiPath: string
+  httpMethod: string
+  permission: string
+  status: number
+  description: string
+  createdAt: string
+}
+
+export interface ApiResourceSavePayload {
+  apiName: string
+  apiPath: string
+  httpMethod: string
+  permission: string
+  status: number
+  description: string
+}
+
+export interface OperationLogItem {
+  id: number
+  userId: number
+  username: string
+  module: string
+  action: string
+  method: string
+  path: string
+  requestSummary: string
+  success: boolean
+  durationMs: number
+  ip: string
+  createdAt: string
 }
 
 export async function fetchUsers(params: Record<string, unknown>) {
@@ -164,4 +211,65 @@ export async function deleteMenu(id: number) {
 export async function fetchDepartments() {
   const { data } = await http.get<ApiBody<DeptItem[]>>('/departments')
   return data.data ?? []
+}
+
+export async function fetchDepartmentTree() {
+  const { data } = await http.get<ApiBody<DeptItem[]>>('/departments/tree')
+  return data.data ?? []
+}
+
+export async function createDepartment(payload: DeptSavePayload) {
+  const { data } = await http.post<ApiBody<DeptItem>>('/departments', payload)
+  return data.data
+}
+
+export async function updateDepartment(id: number, payload: DeptSavePayload) {
+  const { data } = await http.put<ApiBody<DeptItem>>(`/departments/${id}`, payload)
+  return data.data
+}
+
+export async function deleteDepartment(id: number) {
+  await http.delete(`/departments/${id}`)
+}
+
+export async function fetchRoleDataScope(id: number) {
+  const { data } = await http.get<ApiBody<{ scopeType: string; deptIds: number[] }>>(`/roles/${id}/data-scope`)
+  return data.data
+}
+
+export async function saveRoleDataScope(id: number, scopeType: string, deptIds: number[]) {
+  await http.put(`/roles/${id}/data-scope`, { scopeType, deptIds })
+}
+
+export async function fetchRoleAPIs(id: number) {
+  const { data } = await http.get<ApiBody<{ apiIds: number[] }>>(`/roles/${id}/apis`)
+  return data.data.apiIds ?? []
+}
+
+export async function saveRoleAPIs(id: number, apiIds: number[]) {
+  await http.put(`/roles/${id}/apis`, { apiIds })
+}
+
+export async function fetchApiResources(params: Record<string, unknown>) {
+  const { data } = await http.get<ApiBody<PageResult<ApiResourceItem>>>('/api-resources', { params })
+  return data.data
+}
+
+export async function createApiResource(payload: ApiResourceSavePayload) {
+  const { data } = await http.post<ApiBody<ApiResourceItem>>('/api-resources', payload)
+  return data.data
+}
+
+export async function updateApiResource(id: number, payload: ApiResourceSavePayload) {
+  const { data } = await http.put<ApiBody<ApiResourceItem>>(`/api-resources/${id}`, payload)
+  return data.data
+}
+
+export async function deleteApiResource(id: number) {
+  await http.delete(`/api-resources/${id}`)
+}
+
+export async function fetchOperationLogs(params: Record<string, unknown>) {
+  const { data } = await http.get<ApiBody<PageResult<OperationLogItem>>>('/operation-logs', { params })
+  return data.data
 }

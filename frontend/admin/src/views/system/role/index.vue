@@ -1,14 +1,22 @@
 <script setup lang="ts">
 import { nextTick, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox, type ElTree } from 'element-plus'
+import { ElMessage, ElMessageBox, type ElTree, type TableInstance } from 'element-plus'
 import {
   createRole,
   deleteRole,
+  fetchApiResources,
+  fetchDepartments,
   fetchMenuTree,
+  fetchRoleAPIs,
+  fetchRoleDataScope,
   fetchRoleResources,
   fetchRoles,
+  saveRoleAPIs,
+  saveRoleDataScope,
   saveRoleResources,
   updateRole,
+  type ApiResourceItem,
+  type DeptItem,
   type MenuAdminItem,
   type RoleItem,
 } from '@/api/system'
@@ -17,12 +25,23 @@ const loading = ref(false)
 const saving = ref(false)
 const dialogVisible = ref(false)
 const assignVisible = ref(false)
+const scopeVisible = ref(false)
+const apiVisible = ref(false)
 const editingId = ref<number | null>(null)
 const assigningRole = ref<RoleItem | null>(null)
 const roles = ref<RoleItem[]>([])
 const menus = ref<MenuAdminItem[]>([])
+const departments = ref<DeptItem[]>([])
+const apiResources = ref<ApiResourceItem[]>([])
+const selectedAPIIDs = ref<number[]>([])
+const grantedAPIIDs = ref<number[]>([])
 const total = ref(0)
 const treeRef = ref<InstanceType<typeof ElTree>>()
+const apiTableRef = ref<TableInstance>()
+const scopeForm = reactive({
+  scopeType: 'SELF',
+  deptIds: [] as number[],
+})
 
 const query = reactive({
   page: 1,
@@ -122,6 +141,72 @@ async function submitAssign() {
   }
 }
 
+async function openScope(row: RoleItem) {
+  assigningRole.value = row
+  departments.value = await fetchDepartments()
+  const result = await fetchRoleDataScope(row.id)
+  scopeForm.scopeType = result.scopeType || 'SELF'
+  scopeForm.deptIds = result.deptIds ?? []
+  scopeVisible.value = true
+}
+
+async function submitScope() {
+  if (!assigningRole.value) {
+    return
+  }
+  saving.value = true
+  try {
+    await saveRoleDataScope(assigningRole.value.id, scopeForm.scopeType, scopeForm.deptIds)
+    ElMessage.success('数据权限已保存')
+    scopeVisible.value = false
+  } finally {
+    saving.value = false
+  }
+}
+
+async function loadAllAPIs() {
+  const first = await fetchApiResources({ page: 1, pageSize: 100 })
+  const list = [...first.list]
+  const pages = Math.ceil(first.total / 100)
+  for (let page = 2; page <= pages; page += 1) {
+    const next = await fetchApiResources({ page, pageSize: 100 })
+    list.push(...next.list)
+  }
+  apiResources.value = list
+}
+
+async function openAPIs(row: RoleItem) {
+  assigningRole.value = row
+  await loadAllAPIs()
+  grantedAPIIDs.value = await fetchRoleAPIs(row.id)
+  selectedAPIIDs.value = [...grantedAPIIDs.value]
+  apiVisible.value = true
+}
+
+async function syncAPISelection() {
+  await nextTick()
+  apiTableRef.value?.clearSelection()
+  for (const item of apiResources.value) {
+    if (grantedAPIIDs.value.includes(item.id)) {
+      apiTableRef.value?.toggleRowSelection(item, true)
+    }
+  }
+}
+
+async function submitAPIs() {
+  if (!assigningRole.value) {
+    return
+  }
+  saving.value = true
+  try {
+    await saveRoleAPIs(assigningRole.value.id, selectedAPIIDs.value)
+    ElMessage.success('API 授权已保存')
+    apiVisible.value = false
+  } finally {
+    saving.value = false
+  }
+}
+
 onMounted(loadRoles)
 </script>
 
@@ -151,10 +236,12 @@ onMounted(loadRoles)
         <template #default="{ row }">{{ row.status === 1 ? '启用' : '禁用' }}</template>
       </el-table-column>
       <el-table-column prop="createdAt" label="创建时间" min-width="170" />
-      <el-table-column label="操作" width="220" fixed="right">
+      <el-table-column label="操作" width="360" fixed="right">
         <template #default="{ row }">
           <el-button v-permission="'system:role:update'" link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button v-permission="'system:role:assign'" link type="primary" @click="openAssign(row)">授权</el-button>
+          <el-button v-permission="'system:role:data-scope'" link type="primary" @click="openScope(row)">数据权限</el-button>
+          <el-button v-permission="'system:role:assign-api'" link type="primary" @click="openAPIs(row)">API授权</el-button>
           <el-button v-permission="'system:role:delete'" link type="danger" @click="onDelete(row)">删除</el-button>
         </template>
       </el-table-column>
@@ -170,7 +257,7 @@ onMounted(loadRoles)
     </div>
   </el-card>
 
-  <el-dialog v-model="dialogVisible" :title="editingId ? '编辑角色' : '新增角色'" width="480px">
+  <el-dialog v-model="dialogVisible" :title="editingId ? '编辑角色' : '新增角色'" width="480px" destroy-on-close>
     <el-form label-width="88px">
       <el-form-item label="角色名称">
         <el-input v-model="form.roleName" />
@@ -194,7 +281,7 @@ onMounted(loadRoles)
     </template>
   </el-dialog>
 
-  <el-dialog v-model="assignVisible" title="角色授权" width="480px">
+  <el-dialog v-model="assignVisible" title="角色授权" width="480px" destroy-on-close>
     <el-tree
       ref="treeRef"
       :data="menus"
@@ -206,6 +293,48 @@ onMounted(loadRoles)
     <template #footer>
       <el-button @click="assignVisible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="submitAssign">保存</el-button>
+    </template>
+  </el-dialog>
+
+  <el-dialog v-model="scopeVisible" title="数据权限" width="480px" destroy-on-close>
+    <el-form label-width="96px">
+      <el-form-item label="权限范围">
+        <el-select v-model="scopeForm.scopeType" style="width: 100%">
+          <el-option label="全部数据" value="ALL" />
+          <el-option label="本部门" value="DEPT" />
+          <el-option label="本部门及下级" value="DEPT_CHILD" />
+          <el-option label="仅本人" value="SELF" />
+          <el-option label="自定义部门" value="CUSTOM" />
+        </el-select>
+      </el-form-item>
+      <el-form-item v-if="scopeForm.scopeType === 'CUSTOM'" label="部门">
+        <el-select v-model="scopeForm.deptIds" multiple style="width: 100%">
+          <el-option v-for="item in departments" :key="item.id" :label="item.deptName" :value="item.id" />
+        </el-select>
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="scopeVisible = false">取消</el-button>
+      <el-button type="primary" :loading="saving" @click="submitScope">保存</el-button>
+    </template>
+  </el-dialog>
+
+  <el-dialog v-model="apiVisible" title="API 授权" width="720px" destroy-on-close @opened="syncAPISelection">
+    <el-table
+      ref="apiTableRef"
+      :data="apiResources"
+      row-key="id"
+      max-height="420"
+      @selection-change="(rows: ApiResourceItem[]) => { selectedAPIIDs = rows.map((item) => item.id) }"
+    >
+      <el-table-column type="selection" width="48" :reserve-selection="false" />
+      <el-table-column prop="apiName" label="名称" min-width="140" />
+      <el-table-column prop="httpMethod" label="方法" width="80" />
+      <el-table-column prop="apiPath" label="路径" min-width="240" />
+    </el-table>
+    <template #footer>
+      <el-button @click="apiVisible = false">取消</el-button>
+      <el-button type="primary" :loading="saving" @click="submitAPIs">保存</el-button>
     </template>
   </el-dialog>
 </template>

@@ -2,6 +2,7 @@ package role
 
 import (
 	"context"
+	"errors"
 
 	"gorm.io/gorm"
 )
@@ -109,4 +110,105 @@ func (r *Repository) ReplaceMenus(ctx context.Context, tenantID, roleID uint64, 
 
 func (r *Repository) DeleteMenus(ctx context.Context, tenantID, roleID uint64) error {
 	return r.db.WithContext(ctx).Where("tenant_id = ? AND role_id = ?", tenantID, roleID).Delete(&RoleMenu{}).Error
+}
+
+func (r *Repository) DeleteDataScope(ctx context.Context, tenantID, roleID uint64) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("tenant_id = ? AND role_id = ?", tenantID, roleID).Delete(&RoleDataScopeDept{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("tenant_id = ? AND role_id = ?", tenantID, roleID).Delete(&RoleDataScope{}).Error
+	})
+}
+
+func (r *Repository) SaveDataScope(ctx context.Context, tenantID, roleID uint64, scopeType string, deptIDs []uint64) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("tenant_id = ? AND role_id = ?", tenantID, roleID).Delete(&RoleDataScope{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("tenant_id = ? AND role_id = ?", tenantID, roleID).Delete(&RoleDataScopeDept{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Create(&RoleDataScope{TenantID: tenantID, RoleID: roleID, ScopeType: scopeType}).Error; err != nil {
+			return err
+		}
+		if scopeType != "CUSTOM" || len(deptIDs) == 0 {
+			return nil
+		}
+		rows := make([]RoleDataScopeDept, 0, len(deptIDs))
+		for _, deptID := range deptIDs {
+			rows = append(rows, RoleDataScopeDept{TenantID: tenantID, RoleID: roleID, DeptID: deptID})
+		}
+		return tx.Create(&rows).Error
+	})
+}
+
+func (r *Repository) GetDataScope(ctx context.Context, tenantID, roleID uint64) (string, []uint64, error) {
+	var scope RoleDataScope
+	err := r.db.WithContext(ctx).Where("tenant_id = ? AND role_id = ?", tenantID, roleID).Take(&scope).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "SELF", []uint64{}, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	var deptIDs []uint64
+	if err := r.db.WithContext(ctx).Model(&RoleDataScopeDept{}).
+		Where("tenant_id = ? AND role_id = ?", tenantID, roleID).
+		Pluck("dept_id", &deptIDs).Error; err != nil {
+		return "", nil, err
+	}
+	if deptIDs == nil {
+		deptIDs = []uint64{}
+	}
+	return scope.ScopeType, deptIDs, nil
+}
+
+func (r *Repository) CountDepts(ctx context.Context, tenantID uint64, deptIDs []uint64) (int64, error) {
+	if len(deptIDs) == 0 {
+		return 0, nil
+	}
+	var count int64
+	err := r.db.WithContext(ctx).Table("sys_department").
+		Where("tenant_id = ? AND id IN ? AND deleted_at IS NULL", tenantID, deptIDs).
+		Count(&count).Error
+	return count, err
+}
+
+func (r *Repository) ListAPIIDs(ctx context.Context, tenantID, roleID uint64) ([]uint64, error) {
+	var ids []uint64
+	err := r.db.WithContext(ctx).Model(&RoleAPI{}).
+		Where("tenant_id = ? AND role_id = ?", tenantID, roleID).
+		Pluck("api_id", &ids).Error
+	if ids == nil {
+		ids = []uint64{}
+	}
+	return ids, err
+}
+
+func (r *Repository) CountAPIs(ctx context.Context, tenantID uint64, apiIDs []uint64) (int64, error) {
+	if len(apiIDs) == 0 {
+		return 0, nil
+	}
+	var count int64
+	err := r.db.WithContext(ctx).Table("sys_api_resource").
+		Where("tenant_id = ? AND id IN ?", tenantID, apiIDs).
+		Count(&count).Error
+	return count, err
+}
+
+func (r *Repository) ReplaceAPIs(ctx context.Context, tenantID, roleID uint64, apiIDs []uint64) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("tenant_id = ? AND role_id = ?", tenantID, roleID).Delete(&RoleAPI{}).Error; err != nil {
+			return err
+		}
+		if len(apiIDs) == 0 {
+			return nil
+		}
+		rows := make([]RoleAPI, 0, len(apiIDs))
+		for _, apiID := range apiIDs {
+			rows = append(rows, RoleAPI{TenantID: tenantID, RoleID: roleID, APIID: apiID})
+		}
+		return tx.Create(&rows).Error
+	})
 }

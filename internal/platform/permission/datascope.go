@@ -12,26 +12,33 @@ const (
 
 // DataScope is the resolved query range for the current user.
 type DataScope struct {
-	TenantID uint64
-	UserID   uint64
-	Type     string
-	DeptIDs  []uint64
+	TenantID    uint64
+	UserID      uint64
+	Type        string
+	DeptIDs     []uint64
+	IncludeSelf bool
 }
 
-// ApplyDataScope always enforces tenant isolation first, then applies the data range.
+// ApplyDataScope filters business rows by tenant, department and creator.
 func ApplyDataScope(db *gorm.DB, scope DataScope) *gorm.DB {
-	db = db.Where("tenant_id = ?", scope.TenantID)
+	return ApplyDataScopeColumns(db, scope, "dept_id", "create_by")
+}
 
-	switch scope.Type {
-	case ScopeAll:
+// ApplyDataScopeColumns applies the same rules with explicit column names.
+func ApplyDataScopeColumns(db *gorm.DB, scope DataScope, deptColumn, selfColumn string) *gorm.DB {
+	db = db.Where("tenant_id = ?", scope.TenantID)
+	if scope.Type == ScopeAll {
 		return db
-	case ScopeSelf:
-		return db.Where("create_by = ?", scope.UserID)
-	case ScopeDept, ScopeDeptChild, ScopeCustom:
-		if len(scope.DeptIDs) == 0 {
-			return db.Where("1 = 0")
-		}
-		return db.Where("dept_id IN ?", scope.DeptIDs)
+	}
+
+	hasDept := len(scope.DeptIDs) > 0
+	switch {
+	case scope.IncludeSelf && hasDept:
+		return db.Where(deptColumn+" IN ? OR "+selfColumn+" = ?", scope.DeptIDs, scope.UserID)
+	case scope.IncludeSelf:
+		return db.Where(selfColumn+" = ?", scope.UserID)
+	case hasDept:
+		return db.Where(deptColumn+" IN ?", scope.DeptIDs)
 	default:
 		return db.Where("1 = 0")
 	}

@@ -26,7 +26,11 @@ func NewService(repo *Repository, permissionService *permission.Service) *Servic
 
 func (s *Service) List(ctx context.Context, principal platformauth.Principal, query ListQuery) (*response.PageResult[Item], error) {
 	query.Page, query.PageSize = response.NormalizePage(query.Page, query.PageSize)
-	users, total, err := s.repo.List(ctx, principal.TenantID, query)
+	scope, err := s.permission.ResolveDataScope(ctx, principal)
+	if err != nil {
+		return nil, err
+	}
+	users, total, err := s.repo.List(ctx, query, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -48,9 +52,9 @@ func (s *Service) List(ctx context.Context, principal platformauth.Principal, qu
 }
 
 func (s *Service) Detail(ctx context.Context, principal platformauth.Principal, id uint64) (*Item, error) {
-	user, err := s.repo.FindByID(ctx, principal.TenantID, id)
+	user, err := s.visibleUser(ctx, principal, id)
 	if err != nil {
-		return nil, wrapNotFound(err, "用户不存在")
+		return nil, err
 	}
 	roleMap, err := s.repo.ListRolesByUserIDs(ctx, principal.TenantID, []uint64{id})
 	if err != nil {
@@ -69,7 +73,7 @@ func (s *Service) Create(ctx context.Context, principal platformauth.Principal, 
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
-	if err := s.ensureDeptAndRoles(ctx, principal.TenantID, req.DeptID, req.RoleIDs); err != nil {
+	if err := s.ensureDeptAndRoles(ctx, principal, req.DeptID, req.RoleIDs); err != nil {
 		return nil, err
 	}
 
@@ -101,9 +105,9 @@ func (s *Service) Create(ctx context.Context, principal platformauth.Principal, 
 }
 
 func (s *Service) Update(ctx context.Context, principal platformauth.Principal, id uint64, req SaveRequest) (*Item, error) {
-	user, err := s.repo.FindByID(ctx, principal.TenantID, id)
+	user, err := s.visibleUser(ctx, principal, id)
 	if err != nil {
-		return nil, wrapNotFound(err, "用户不存在")
+		return nil, err
 	}
 	if err := validateSave(req, false); err != nil {
 		return nil, err
@@ -111,7 +115,7 @@ func (s *Service) Update(ctx context.Context, principal platformauth.Principal, 
 	if user.IsSuper == 1 && !principal.IsSuper {
 		return nil, apperrors.Forbidden("不能修改超级管理员")
 	}
-	if err := s.ensureDeptAndRoles(ctx, principal.TenantID, req.DeptID, req.RoleIDs); err != nil {
+	if err := s.ensureDeptAndRoles(ctx, principal, req.DeptID, req.RoleIDs); err != nil {
 		return nil, err
 	}
 
@@ -145,9 +149,9 @@ func (s *Service) Update(ctx context.Context, principal platformauth.Principal, 
 }
 
 func (s *Service) UpdateStatus(ctx context.Context, principal platformauth.Principal, id uint64, status int8) error {
-	user, err := s.repo.FindByID(ctx, principal.TenantID, id)
+	user, err := s.visibleUser(ctx, principal, id)
 	if err != nil {
-		return wrapNotFound(err, "用户不存在")
+		return err
 	}
 	if user.ID == principal.UserID && status != constants.StatusEnabled {
 		return apperrors.BadRequest("不能禁用当前登录账号")
@@ -163,14 +167,14 @@ func (s *Service) UpdateStatus(ctx context.Context, principal platformauth.Princ
 }
 
 func (s *Service) AssignRoles(ctx context.Context, principal platformauth.Principal, id uint64, roleIDs []uint64) error {
-	user, err := s.repo.FindByID(ctx, principal.TenantID, id)
+	user, err := s.visibleUser(ctx, principal, id)
 	if err != nil {
-		return wrapNotFound(err, "用户不存在")
+		return err
 	}
 	if user.IsSuper == 1 && !principal.IsSuper {
 		return apperrors.Forbidden("不能修改超级管理员")
 	}
-	if err := s.ensureDeptAndRoles(ctx, principal.TenantID, 0, roleIDs); err != nil {
+	if err := s.ensureDeptAndRoles(ctx, principal, 0, roleIDs); err != nil {
 		return err
 	}
 	if err := s.repo.ReplaceRoles(ctx, principal.TenantID, id, uniqueIDs(roleIDs)); err != nil {
@@ -180,9 +184,9 @@ func (s *Service) AssignRoles(ctx context.Context, principal platformauth.Princi
 }
 
 func (s *Service) Delete(ctx context.Context, principal platformauth.Principal, id uint64) error {
-	user, err := s.repo.FindByID(ctx, principal.TenantID, id)
+	user, err := s.visibleUser(ctx, principal, id)
 	if err != nil {
-		return wrapNotFound(err, "用户不存在")
+		return err
 	}
 	if user.ID == principal.UserID {
 		return apperrors.BadRequest("不能删除当前登录账号")
@@ -199,7 +203,30 @@ func (s *Service) Delete(ctx context.Context, principal platformauth.Principal, 
 	return s.permission.InvalidateUser(ctx, principal.TenantID, id)
 }
 
-func (s *Service) ensureDeptAndRoles(ctx context.Context, tenantID, deptID uint64, roleIDs []uint64) error {
+func (s *Service) visibleUser(ctx context.Context, principal platformauth.Principal, id uint64) (*AdminUser, error) {
+	user, err := s.repo.FindByID(ctx, principal.TenantID, id)
+	if err != nil {
+		return nil, wrapNotFound(err, "用户不存在")
+	}
+	scope, err := s.permission.ResolveDataScope(ctx, principal)
+	if err != nil {
+		return nil, err
+	}
+	if !scope.Allows(user.DeptID, user.ID) {
+		return nil, apperrors.NotFound("用户不存在")
+	}
+	return user, nil
+}
+
+func (s *Service) ensureDeptAndRoles(ctx context.Context, principal platformauth.Principal, deptID uint64, roleIDs []uint64) error {
+	scope, err := s.permission.ResolveDataScope(ctx, principal)
+	if err != nil {
+		return err
+	}
+	if deptID != 0 && scope.Type != permission.ScopeAll && !scope.Allows(deptID, 0) {
+		return apperrors.Forbidden("不能操作该部门的数据")
+	}
+	tenantID := principal.TenantID
 	ok, err := s.repo.DeptExists(ctx, tenantID, deptID)
 	if err != nil {
 		return err

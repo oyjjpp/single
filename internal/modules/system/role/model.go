@@ -24,3 +24,30 @@ type RoleMenu struct {
 }
 
 func (RoleMenu) TableName() string { return "sys_role_menu" }
+
+type RoleAPI struct {
+	ID       uint64 `gorm:"column:id;primaryKey"`
+	TenantID uint64 `gorm:"column:tenant_id"`
+	RoleID   uint64 `gorm:"column:role_id"`
+	APIID    uint64 `gorm:"column:api_id"`
+}
+
+func (RoleAPI) TableName() string { return "sys_role_api" }
+
+type RoleDataScope struct {
+	ID        uint64 `gorm:"column:id;primaryKey"`
+	TenantID  uint64 `gorm:"column:tenant_id"`
+	RoleID    uint64 `gorm:"column:role_id"`
+	ScopeType string `gorm:"column:scope_type"`
+}
+
+func (RoleDataScope) TableName() string { return "sys_role_data_scope" }
+
+type RoleDataScopeDept struct {
+	ID       uint64 `gorm:"column:id;primaryKey"`
+	TenantID uint64 `gorm:"column:tenant_id"`
+	RoleID   uint64 `gorm:"column:role_id"`
+	DeptID   uint64 `gorm:"column:dept_id"`
+}
+
+func (RoleDataScopeDept) TableName() string { return "sys_role_data_scope_dept" }

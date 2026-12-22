@@ -106,6 +106,66 @@ func (h *Handler) Resources(c *gin.Context) {
 	response.OK(c, result)
 }
 
+func (h *Handler) DataScope(c *gin.Context) {
+	principal, id, ok := principalAndID(c)
+	if !ok {
+		return
+	}
+	result, err := h.service.GetDataScope(c.Request.Context(), principal, id)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+func (h *Handler) SaveDataScope(c *gin.Context) {
+	principal, id, ok := principalAndID(c)
+	if !ok {
+		return
+	}
+	var req DataScopeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, apperrors.ErrBadRequest)
+		return
+	}
+	if err := h.service.SaveDataScope(c.Request.Context(), principal, id, req); err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, gin.H{})
+}
+
+func (h *Handler) APIs(c *gin.Context) {
+	principal, id, ok := principalAndID(c)
+	if !ok {
+		return
+	}
+	result, err := h.service.APIs(c.Request.Context(), principal, id)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+func (h *Handler) AssignAPIs(c *gin.Context) {
+	principal, id, ok := principalAndID(c)
+	if !ok {
+		return
+	}
+	var req APIAssignRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, apperrors.ErrBadRequest)
+		return
+	}
+	if err := h.service.AssignAPIs(c.Request.Context(), principal, id, req.APIIDs); err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, gin.H{})
+}
+
 func (h *Handler) Assign(c *gin.Context) {
 	principal, id, ok := principalAndID(c)
 	if !ok {

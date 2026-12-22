@@ -32,3 +32,21 @@ type Item struct {
 type ResourceResult struct {
 	MenuIDs []uint64 `json:"menuIds"`
 }
+
+type DataScopeRequest struct {
+	ScopeType string   `json:"scopeType"`
+	DeptIDs   []uint64 `json:"deptIds"`
+}
+
+type DataScopeResult struct {
+	ScopeType string   `json:"scopeType"`
+	DeptIDs   []uint64 `json:"deptIds"`
+}
+
+type APIAssignRequest struct {
+	APIIDs []uint64 `json:"apiIds"`
+}
+
+type APIAssignResult struct {
+	APIIDs []uint64 `json:"apiIds"`
+}

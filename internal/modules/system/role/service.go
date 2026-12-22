@@ -64,6 +64,9 @@ func (s *Service) Create(ctx context.Context, principal auth.Principal, req Save
 	if err := s.repo.Create(ctx, role); err != nil {
 		return nil, err
 	}
+	if err := s.repo.SaveDataScope(ctx, principal.TenantID, role.ID, permission.ScopeSelf, nil); err != nil {
+		return nil, err
+	}
 	item := toItem(*role)
 	return &item, nil
 }
@@ -118,6 +121,12 @@ func (s *Service) Delete(ctx context.Context, principal auth.Principal, id uint6
 	if err := s.repo.DeleteMenus(ctx, principal.TenantID, id); err != nil {
 		return err
 	}
+	if err := s.repo.ReplaceAPIs(ctx, principal.TenantID, id, nil); err != nil {
+		return err
+	}
+	if err := s.repo.DeleteDataScope(ctx, principal.TenantID, id); err != nil {
+		return err
+	}
 	if err := s.repo.Delete(ctx, principal.TenantID, id); err != nil {
 		return err
 	}
@@ -155,6 +164,79 @@ func (s *Service) Assign(ctx context.Context, principal auth.Principal, id uint6
 		return apperrors.BadRequest("存在无效菜单")
 	}
 	if err := s.repo.ReplaceMenus(ctx, principal.TenantID, id, ids); err != nil {
+		return err
+	}
+	return s.permission.InvalidateTenant(ctx, principal.TenantID)
+}
+
+func (s *Service) GetDataScope(ctx context.Context, principal auth.Principal, id uint64) (*DataScopeResult, error) {
+	if _, err := s.repo.FindByID(ctx, principal.TenantID, id); err != nil {
+		return nil, wrapNotFound(err, "角色不存在")
+	}
+	scopeType, deptIDs, err := s.repo.GetDataScope(ctx, principal.TenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	return &DataScopeResult{ScopeType: scopeType, DeptIDs: deptIDs}, nil
+}
+
+func (s *Service) SaveDataScope(ctx context.Context, principal auth.Principal, id uint64, req DataScopeRequest) error {
+	role, err := s.repo.FindByID(ctx, principal.TenantID, id)
+	if err != nil {
+		return wrapNotFound(err, "角色不存在")
+	}
+	if role.RoleCode == superAdminCode && !principal.IsSuper {
+		return apperrors.Forbidden("不能修改超级管理员的数据权限")
+	}
+	switch req.ScopeType {
+	case permission.ScopeAll, permission.ScopeDept, permission.ScopeDeptChild, permission.ScopeSelf, permission.ScopeCustom:
+	default:
+		return apperrors.BadRequest("数据权限类型不正确")
+	}
+	deptIDs := uniqueIDs(req.DeptIDs)
+	if req.ScopeType == permission.ScopeCustom {
+		count, countErr := s.repo.CountDepts(ctx, principal.TenantID, deptIDs)
+		if countErr != nil {
+			return countErr
+		}
+		if int(count) != len(deptIDs) || len(deptIDs) == 0 {
+			return apperrors.BadRequest("请选择有效部门")
+		}
+	}
+	if err := s.repo.SaveDataScope(ctx, principal.TenantID, id, req.ScopeType, deptIDs); err != nil {
+		return err
+	}
+	return s.permission.InvalidateTenant(ctx, principal.TenantID)
+}
+
+func (s *Service) APIs(ctx context.Context, principal auth.Principal, id uint64) (*APIAssignResult, error) {
+	if _, err := s.repo.FindByID(ctx, principal.TenantID, id); err != nil {
+		return nil, wrapNotFound(err, "角色不存在")
+	}
+	ids, err := s.repo.ListAPIIDs(ctx, principal.TenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	return &APIAssignResult{APIIDs: ids}, nil
+}
+
+func (s *Service) AssignAPIs(ctx context.Context, principal auth.Principal, id uint64, apiIDs []uint64) error {
+	role, err := s.repo.FindByID(ctx, principal.TenantID, id)
+	if err != nil {
+		return wrapNotFound(err, "角色不存在")
+	}
+	if role.RoleCode == superAdminCode && !principal.IsSuper {
+		return apperrors.Forbidden("不能修改超级管理员的 API 授权")
+	}
+	ids := uniqueIDs(apiIDs)
+	count, err := s.repo.CountAPIs(ctx, principal.TenantID, ids)
+	if err != nil {
+		return err
+	}
+	if int(count) != len(ids) {
+		return apperrors.BadRequest("存在无效 API")
+	}
+	if err := s.repo.ReplaceAPIs(ctx, principal.TenantID, id, ids); err != nil {
 		return err
 	}
 	return s.permission.InvalidateTenant(ctx, principal.TenantID)
