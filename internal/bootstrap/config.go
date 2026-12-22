@@ -17,6 +17,7 @@ type Config struct {
 	JWT     JWTConfig     `mapstructure:"jwt"`
 	Log     LogConfig     `mapstructure:"log"`
 	Migrate MigrateConfig `mapstructure:"migrate"`
+	Storage StorageConfig `mapstructure:"storage"`
 }
 
 type AppConfig struct {
@@ -61,6 +62,11 @@ type MigrateConfig struct {
 	Enabled bool `mapstructure:"enabled"`
 }
 
+type StorageConfig struct {
+	LocalDir  string `mapstructure:"local_dir"`
+	MaxSizeMB int    `mapstructure:"max_size_mb"`
+}
+
 func LoadConfig() (*Config, error) {
 	env := strings.ToLower(os.Getenv("APP_ENV"))
 	configName := "config"
@@ -91,6 +97,12 @@ func LoadConfig() (*Config, error) {
 	if cfg.MySQL.DSN == "" {
 		return nil, fmt.Errorf("mysql dsn is required")
 	}
+	if cfg.Storage.LocalDir == "" {
+		cfg.Storage.LocalDir = "data/uploads"
+	}
+	if cfg.Storage.MaxSizeMB <= 0 {
+		cfg.Storage.MaxSizeMB = 10
+	}
 	return &cfg, nil
 }
 
@@ -101,4 +113,5 @@ func bindEnv(v *viper.Viper) {
 	_ = v.BindEnv("redis.addr", "REDIS_ADDR")
 	_ = v.BindEnv("redis.password", "REDIS_PASSWORD")
 	_ = v.BindEnv("jwt.secret", "JWT_SECRET")
+	_ = v.BindEnv("storage.local_dir", "STORAGE_LOCAL_DIR")
 }

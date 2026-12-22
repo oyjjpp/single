@@ -1,6 +1,6 @@
 # Admin System
 
-Go + Vue 模块化单体管理后台。当前已具备登录鉴权、RBAC、数据权限、系统管理、审计日志、字典参数，以及登录后的管理端界面，可作为后续业务模块的基础脚手架。
+Go + Vue 模块化单体管理后台。当前已具备登录鉴权、RBAC、数据权限、系统管理、审计日志、字典参数、文件管理、用户导入导出、在线会话和租户管理，以及登录后的管理端界面，可作为后续业务模块的基础脚手架。
 
 ## 技术栈
 
@@ -32,19 +32,22 @@ Go + Vue 模块化单体管理后台。当前已具备登录鉴权、RBAC、数�
 
 ### 系统管理
 
-- 用户：分页查询、详情、新增、编辑、删除、启停、分配角色；查询受数据权限约束
+- 用户：分页查询、详情、新增、编辑、删除、启停、分配角色、重置密码、CSV 导入导出；查询和导出受数据权限约束。重置密码后该用户全部会话失效
+- 在线会话：查看当前租户登录会话，支持踢下线；禁用用户时同步撤销会话
+- 租户：默认租户超级管理员可创建租户、维护名称/有效期/启停；创建时初始化总部、管理员、角色、菜单和接口；停用后该租户会话失效
 - 角色：增删改查、菜单授权、接口授权、数据权限
 - 菜单：目录 / 菜单 / 按钮的树形维护和排序
 - 部门：部门树维护，用户表单可选择部门
 - 接口资源：登记 HTTP 方法、路径和权限码
-- 字典：字典类型和字典数据维护；登录用户可按类型编码读取启用选项
-- 系统参数：按名称、参数键维护配置项
+- 字典：字典类型和字典数据维护；登录用户可按类型编码读取启用选项。状态列和筛选项使用 `sys_normal_disable`
+- 系统参数：按名称、参数键维护配置项。站点名称读取 `site.name`，登录页和登录后布局同步展示
+- 文件：本地磁盘存储，按租户隔离元数据和下载；支持上传、下载、删除。头像上传对已登录用户开放，预览接口仅返回当前租户图片
 
 ### 审计与个人中心
 
 - 操作日志：记录写操作的模块、路径、结果、耗时和 IP
 - 登录日志：按用户、IP、失败原因和成功/失败筛选
-- 个人设置：修改昵称、手机、邮箱、头像地址和登录密码
+- 个人设置：修改昵称、手机、邮箱、登录密码，并上传头像
 - 页面主题：浅色模式、深色模式，刷新后保持
 
 ### 管理端界面
@@ -109,7 +112,7 @@ make build
 表结构和种子 SQL 见 [`docs/sql`](docs/sql/README.md)。
 
 - 最终 DDL：[`docs/sql/schema.sql`](docs/sql/schema.sql)
-- 种子数据：`docs/sql/000002` 到 `000005` 的 `*.up.sql`
+- 种子数据：`docs/sql/000002` 到 `000007` 的 `*.up.sql`
 - 运行时迁移脚本仍在 `migrations/`
 
 默认种子包含：
@@ -136,6 +139,9 @@ make build
 | `/system/api` | 接口资源 |
 | `/system/dict` | 字典管理 |
 | `/system/config` | 系统参数 |
+| `/system/session` | 在线会话 |
+| `/system/tenant` | 租户管理 |
+| `/system/file` | 文件管理 |
 | `/audit/operation` | 操作日志 |
 | `/audit/login` | 登录日志 |
 
@@ -151,9 +157,14 @@ make build
 | GET | `/api/v1/admin/auth/me` | 当前用户 |
 | PUT | `/api/v1/admin/auth/profile` | 更新个人资料 |
 | PUT | `/api/v1/admin/auth/password` | 修改当前用户密码 |
+| POST | `/api/v1/admin/auth/avatar` | 上传当前用户头像 |
+| GET | `/api/v1/admin/public/site-config` | 按租户编码读取站点名称 |
+| GET | `/api/v1/admin/site-config` | 读取当前租户站点名称 |
 | GET | `/api/v1/admin/auth/permissions` | 当前用户权限编码 |
 | GET | `/api/v1/admin/menus` | 当前用户菜单树 |
-| GET/POST/PUT/DELETE | `/api/v1/admin/users` | 用户增删改查、状态、角色分配 |
+| GET/POST/PUT/DELETE | `/api/v1/admin/users` | 用户增删改查、状态、角色分配、重置密码、CSV 导入导出 |
+| GET/DELETE | `/api/v1/admin/sessions` | 在线会话查询与踢下线 |
+| GET/POST/PUT | `/api/v1/admin/tenants` | 租户列表、创建、更新和启停 |
 | GET/POST/PUT/DELETE | `/api/v1/admin/roles` | 角色增删改查、菜单授权、数据权限、API 授权 |
 | GET/POST/PUT/DELETE | `/api/v1/admin/menus` | 管理端菜单增删改查 |
 | GET/POST/PUT/DELETE | `/api/v1/admin/departments` | 部门选项、部门树和增删改查 |
@@ -163,12 +174,13 @@ make build
 | GET/POST/PUT/DELETE | `/api/v1/admin/dicts` | 字典类型增删改查、字典数据 |
 | GET | `/api/v1/admin/dict-options` | 按类型编码读取启用中的字典选项 |
 | GET/POST/PUT/DELETE | `/api/v1/admin/configs` | 系统参数增删改查 |
+| GET/POST/DELETE | `/api/v1/admin/files` | 文件列表、上传、预览、下载和删除 |
 
 ## 配置
 
 默认读取 `configs/config.yaml`。`APP_ENV=production` 时读取 `configs/config.prod.yaml`。
 
-可用环境变量覆盖：`MYSQL_DSN`、`REDIS_ADDR`、`REDIS_PASSWORD`、`JWT_SECRET`、`HTTP_ADDR`。
+可用环境变量覆盖：`MYSQL_DSN`、`REDIS_ADDR`、`REDIS_PASSWORD`、`JWT_SECRET`、`HTTP_ADDR`、`STORAGE_LOCAL_DIR`。
 
 生产环境必须通过环境变量注入数据库 DSN 和 JWT 密钥，不要把真实密钥提交到仓库。
 
@@ -181,6 +193,7 @@ make build
 
 当前尚未提供这些能力：
 
-1. 租户管理后台、重置密码和在线会话
-2. 文件上传
-3. 定时任务、接口文档、验证码、导入导出、通知和监控
+1. 登录验证码、通知公告
+2. 定时任务、接口文档和运行监控
+
+完整待办见 [`docs/TODO.md`](docs/TODO.md)。

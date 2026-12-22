@@ -30,3 +30,6 @@ configs/config.local.yaml
 # Logs
 *.log
 logs/
+
+# Local uploaded files
+data/

@@ -26,6 +26,10 @@ type AssignRoleRequest struct {
 	RoleIDs []uint64 `json:"roleIds"`
 }
 
+type ResetPasswordRequest struct {
+	Password string `json:"password"`
+}
+
 type Item struct {
 	ID        uint64   `json:"id"`
 	Username  string   `json:"username"`

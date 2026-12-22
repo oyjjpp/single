@@ -228,6 +228,73 @@ export async function updateUserStatus(id: number, status: number) {
   await http.put(`/users/${id}/status`, { status })
 }
 
+export async function resetUserPassword(id: number, password: string) {
+  await http.put(`/users/${id}/password`, { password })
+}
+
+export interface SessionItem {
+  sessionId: string
+  userId: number
+  username: string
+  ip: string
+  userAgent: string
+  loginAt: string
+  expiresIn: number
+  current: boolean
+}
+
+export async function fetchSessions(params: Record<string, unknown>) {
+  const { data } = await http.get<ApiBody<PageResult<SessionItem>>>('/sessions', { params })
+  return data.data
+}
+
+export async function kickSession(userId: number, sessionId: string) {
+  await http.delete(`/sessions/${userId}/${sessionId}`)
+}
+
+export interface TenantItem {
+  id: number
+  tenantCode: string
+  tenantName: string
+  status: number
+  expireAt: string
+  createdAt: string
+}
+
+export interface TenantCreatePayload {
+  tenantCode: string
+  tenantName: string
+  expireAt: string
+  adminUsername: string
+  adminPassword: string
+  adminNickname: string
+}
+
+export interface TenantUpdatePayload {
+  tenantName: string
+  expireAt: string
+  status: number
+}
+
+export async function fetchTenants(params: Record<string, unknown>) {
+  const { data } = await http.get<ApiBody<PageResult<TenantItem>>>('/tenants', { params })
+  return data.data
+}
+
+export async function createTenant(payload: TenantCreatePayload) {
+  const { data } = await http.post<ApiBody<TenantItem>>('/tenants', payload)
+  return data.data
+}
+
+export async function updateTenant(id: number, payload: TenantUpdatePayload) {
+  const { data } = await http.put<ApiBody<TenantItem>>(`/tenants/${id}`, payload)
+  return data.data
+}
+
+export async function updateTenantStatus(id: number, status: number) {
+  await http.put(`/tenants/${id}/status`, { status })
+}
+
 export async function fetchRoles(params: Record<string, unknown>) {
   const { data } = await http.get<ApiBody<PageResult<RoleItem>>>('/roles', { params })
   return data.data
@@ -387,6 +454,93 @@ export async function deleteDictData(id: number) {
 export async function fetchDictOptions(type: string) {
   const { data } = await http.get<ApiBody<DictOptionItem[]>>('/dict-options', { params: { type } })
   return data.data ?? []
+}
+
+export interface SiteConfig {
+  siteName: string
+}
+
+export async function fetchPublicSiteConfig(tenantCode = 'default') {
+  const { data } = await http.get<ApiBody<SiteConfig>>('/public/site-config', {
+    params: { tenantCode },
+  })
+  return data.data
+}
+
+export async function fetchSiteConfig() {
+  const { data } = await http.get<ApiBody<SiteConfig>>('/site-config')
+  return data.data
+}
+
+export interface FileItem {
+  id: number
+  originalName: string
+  contentType: string
+  sizeBytes: number
+  createdBy: number
+  createdAt: string
+  url: string
+}
+
+export async function fetchFiles(params: Record<string, unknown>) {
+  const { data } = await http.get<ApiBody<PageResult<FileItem>>>('/files', { params })
+  return data.data
+}
+
+export async function uploadFile(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  const { data } = await http.post<ApiBody<FileItem>>('/files', form, { timeout: 60000 })
+  return data.data
+}
+
+export async function uploadAvatar(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  const { data } = await http.post<ApiBody<FileItem>>('/auth/avatar', form, { timeout: 60000 })
+  return data.data
+}
+
+export async function downloadFile(id: number, filename: string) {
+  const response = await http.get(`/files/${id}/download`, { responseType: 'blob', timeout: 60000 })
+  triggerDownload(response.data as Blob, filename)
+}
+
+export async function fetchFileBlob(id: number) {
+  const response = await http.get(`/files/${id}/content`, { responseType: 'blob', timeout: 60000 })
+  return response.data as Blob
+}
+
+export async function deleteFile(id: number) {
+  await http.delete(`/files/${id}`)
+}
+
+export async function exportUsers(params: Record<string, unknown>) {
+  const response = await http.get('/users/export', { params, responseType: 'blob', timeout: 60000 })
+  triggerDownload(response.data as Blob, 'users.csv')
+}
+
+export async function downloadUserImportTemplate() {
+  const response = await http.get('/users/import-template', { responseType: 'blob' })
+  triggerDownload(response.data as Blob, 'users-import-template.csv')
+}
+
+export async function importUsers(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  const { data } = await http.post<ApiBody<{ success: number; failed: number; errors: string[] }>>('/users/import', form, {
+    timeout: 60000,
+  })
+  return data.data
+}
+
+function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 export async function fetchConfigs(params: Record<string, unknown>) {

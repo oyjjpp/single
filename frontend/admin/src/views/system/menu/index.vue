@@ -2,7 +2,9 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { createMenu, deleteMenu, fetchMenuTree, updateMenu, type MenuAdminItem } from '@/api/system'
+import { useStatusDict } from '@/composables/useDict'
 
+const { statusLabel } = useStatusDict()
 const loading = ref(false)
 const saving = ref(false)
 const dialogVisible = ref(false)
@@ -140,7 +142,7 @@ onMounted(loadMenus)
       <el-table-column prop="permission" label="权限编码" min-width="160" />
       <el-table-column prop="sort" label="排序" width="80" />
       <el-table-column label="状态" width="80">
-        <template #default="{ row }">{{ row.status === 1 ? '启用' : '禁用' }}</template>
+        <template #default="{ row }">{{ statusLabel(row.status) }}</template>
       </el-table-column>
       <el-table-column label="操作" width="220" fixed="right">
         <template #default="{ row }">

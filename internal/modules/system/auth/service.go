@@ -12,6 +12,7 @@ import (
 	platformauth "admin-system/internal/platform/auth"
 	"admin-system/internal/platform/cache"
 	"admin-system/internal/platform/permission"
+	"admin-system/internal/platform/session"
 	"admin-system/internal/shared/constants"
 	apperrors "admin-system/internal/shared/errors"
 	"admin-system/internal/shared/utils"
@@ -24,10 +25,11 @@ type Service struct {
 	tokens     *platformauth.TokenManager
 	cache      *cache.Client
 	permission *permission.Service
+	sessions   *session.Store
 }
 
-func NewService(repo *Repository, tokens *platformauth.TokenManager, cacheClient *cache.Client, permissionService *permission.Service) *Service {
-	return &Service{repo: repo, tokens: tokens, cache: cacheClient, permission: permissionService}
+func NewService(repo *Repository, tokens *platformauth.TokenManager, cacheClient *cache.Client, permissionService *permission.Service, sessions *session.Store) *Service {
+	return &Service{repo: repo, tokens: tokens, cache: cacheClient, permission: permissionService, sessions: sessions}
 }
 
 func (s *Service) Login(ctx context.Context, req LoginRequest, ip, userAgent string) (*TokenResponse, error) {
@@ -70,7 +72,7 @@ func (s *Service) Login(ctx context.Context, req LoginRequest, ip, userAgent str
 		return nil, apperrors.Unauthorized("账号或密码错误")
 	}
 
-	tokens, err := s.issueSession(ctx, user)
+	tokens, err := s.issueSession(ctx, user, ip, userAgent)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +89,7 @@ func (s *Service) Login(ctx context.Context, req LoginRequest, ip, userAgent str
 }
 
 func (s *Service) Logout(ctx context.Context, principal platformauth.Principal) error {
-	return s.cache.Del(ctx, cache.SessionKey(principal.TenantID, principal.UserID, principal.SessionID))
+	return s.sessions.Delete(ctx, principal.TenantID, principal.UserID, principal.SessionID)
 }
 
 func (s *Service) Refresh(ctx context.Context, refreshToken string) (*TokenResponse, error) {
@@ -96,20 +98,24 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*TokenRespo
 		return nil, apperrors.ErrUnauthorized
 	}
 
-	sessionKey := cache.SessionKey(claims.TenantID, claims.UserID, claims.SessionID)
-	stored, err := s.cache.Get(ctx, sessionKey)
-	if err != nil || stored != refreshToken {
+	record, err := s.sessions.Get(ctx, claims.TenantID, claims.UserID, claims.SessionID)
+	if err != nil || record.RefreshToken != refreshToken {
 		return nil, apperrors.ErrUnauthorized
+	}
+
+	if err := s.ensureTenantActive(ctx, claims.TenantID); err != nil {
+		_ = s.sessions.Delete(ctx, claims.TenantID, claims.UserID, claims.SessionID)
+		return nil, err
 	}
 
 	user, err := s.repo.FindUserByID(ctx, claims.TenantID, claims.UserID)
 	if err != nil || user.Status != constants.StatusEnabled {
-		_ = s.cache.Del(ctx, sessionKey)
+		_ = s.sessions.Delete(ctx, claims.TenantID, claims.UserID, claims.SessionID)
 		return nil, apperrors.ErrUnauthorized
 	}
 
-	_ = s.cache.Del(ctx, sessionKey)
-	return s.issueSession(ctx, user)
+	_ = s.sessions.Delete(ctx, claims.TenantID, claims.UserID, claims.SessionID)
+	return s.issueSession(ctx, user, record.IP, record.UserAgent)
 }
 
 func (s *Service) Profile(ctx context.Context, principal platformauth.Principal) (*ProfileResponse, error) {
@@ -177,7 +183,10 @@ func (s *Service) ChangePassword(ctx context.Context, principal platformauth.Pri
 	if err != nil {
 		return err
 	}
-	return s.repo.UpdatePassword(ctx, principal.TenantID, principal.UserID, hashed)
+	if err := s.repo.UpdatePassword(ctx, principal.TenantID, principal.UserID, hashed); err != nil {
+		return err
+	}
+	return s.sessions.RevokeUserExcept(ctx, principal.TenantID, principal.UserID, principal.SessionID)
 }
 
 func toProfile(user *AdminUser) *ProfileResponse {
@@ -197,7 +206,7 @@ func (s *Service) Permissions(ctx context.Context, principal platformauth.Princi
 	return s.permission.ListPermissions(ctx, principal)
 }
 
-func (s *Service) issueSession(ctx context.Context, user *AdminUser) (*TokenResponse, error) {
+func (s *Service) issueSession(ctx context.Context, user *AdminUser, ip, userAgent string) (*TokenResponse, error) {
 	sessionID := utils.NewID()
 	access, _, err := s.tokens.Issue(user.ID, user.TenantID, user.Username, sessionID, platformauth.TokenTypeAccess)
 	if err != nil {
@@ -207,7 +216,13 @@ func (s *Service) issueSession(ctx context.Context, user *AdminUser) (*TokenResp
 	if err != nil {
 		return nil, err
 	}
-	if err := s.cache.Set(ctx, cache.SessionKey(user.TenantID, user.ID, sessionID), refresh, s.tokens.RefreshTTL()); err != nil {
+	if err := s.sessions.Save(ctx, user.TenantID, user.ID, sessionID, session.Record{
+		RefreshToken: refresh,
+		Username:     user.Username,
+		IP:           ip,
+		UserAgent:    truncate(userAgent, 255),
+		LoginAt:      session.FormatLoginAt(time.Now()),
+	}, s.tokens.RefreshTTL()); err != nil {
 		return nil, err
 	}
 	return &TokenResponse{
@@ -215,6 +230,20 @@ func (s *Service) issueSession(ctx context.Context, user *AdminUser) (*TokenResp
 		RefreshToken: refresh,
 		ExpiresIn:    int64(s.tokens.AccessTTL().Seconds()),
 	}, nil
+}
+
+func (s *Service) ensureTenantActive(ctx context.Context, tenantID uint64) error {
+	tenant, err := s.repo.FindTenantByID(ctx, tenantID)
+	if err != nil {
+		return apperrors.ErrUnauthorized
+	}
+	if tenant.Status != constants.StatusEnabled {
+		return apperrors.Unauthorized("租户已禁用")
+	}
+	if tenant.ExpireAt != nil && tenant.ExpireAt.Before(time.Now()) {
+		return apperrors.Unauthorized("租户已过期")
+	}
+	return nil
 }
 
 func (s *Service) recordFailure(ctx context.Context, tenantID, userID uint64, username, ip, userAgent, reason string) {

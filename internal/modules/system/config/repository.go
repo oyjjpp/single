@@ -48,6 +48,18 @@ func (r *Repository) FindByKey(ctx context.Context, tenantID uint64, key string)
 	return &row, nil
 }
 
+func (r *Repository) FindTenantIDByCode(ctx context.Context, code string) (uint64, error) {
+	var id uint64
+	err := r.db.WithContext(ctx).Table("sys_tenant").Select("id").Where("tenant_code = ? AND status = 1", code).Scan(&id).Error
+	if err != nil {
+		return 0, err
+	}
+	if id == 0 {
+		return 0, gorm.ErrRecordNotFound
+	}
+	return id, nil
+}
+
 func (r *Repository) Create(ctx context.Context, row *ItemRow) error {
 	return r.db.WithContext(ctx).Create(row).Error
 }

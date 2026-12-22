@@ -66,7 +66,7 @@ async function refreshAccessToken() {
 
 http.interceptors.request.use((config) => {
   const token = getAccessToken()
-  if (token) {
+  if (token && !config.url?.includes('/public/')) {
     config.headers.Authorization = `Bearer ${token}`
   }
   return config
@@ -74,6 +74,9 @@ http.interceptors.request.use((config) => {
 
 http.interceptors.response.use(
   (response) => {
+    if (response.config.responseType === 'blob') {
+      return response
+    }
     const body = response.data as ApiBody<unknown>
     if (body && typeof body.code === 'number' && body.code !== 0) {
       ElMessage.error(body.message || '请求失败')

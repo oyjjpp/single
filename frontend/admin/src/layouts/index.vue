@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
+import { fetchFileBlob } from '@/api/system'
+import { useSiteStore } from '@/stores/site'
 import { useThemeStore } from '@/stores/theme'
 import { useUserStore } from '@/stores/user'
 import type { MenuItem } from '@/types/api'
@@ -10,11 +12,42 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const themeStore = useThemeStore()
+const siteStore = useSiteStore()
+const avatarURL = ref('')
 
 const activeMenu = computed(() => route.path)
 const displayName = computed(() => userStore.profile?.nickname || userStore.profile?.username || '用户')
 const avatarText = computed(() => displayName.value.slice(0, 1))
-const pageTitle = computed(() => String(route.meta.title || '管理后台'))
+const pageTitle = computed(() => String(route.meta.title || siteStore.siteName))
+
+async function refreshAvatar() {
+  if (avatarURL.value) {
+    URL.revokeObjectURL(avatarURL.value)
+    avatarURL.value = ''
+  }
+  const avatar = userStore.profile?.avatar || ''
+  const matched = avatar.match(/\/files\/(\d+)\/content/)
+  if (!matched) {
+    return
+  }
+  try {
+    const blob = await fetchFileBlob(Number(matched[1]))
+    avatarURL.value = URL.createObjectURL(blob)
+  } catch {
+    avatarURL.value = ''
+  }
+}
+
+onMounted(() => {
+  void refreshAvatar()
+})
+
+watch(
+  () => userStore.profile?.avatar,
+  () => {
+    void refreshAvatar()
+  },
+)
 
 function visibleMenus(items: MenuItem[] = []): MenuItem[] {
   return items.filter((item) => item.type !== 3)
@@ -59,7 +92,7 @@ function onUserCommand(command: string) {
             </defs>
           </svg>
         </span>
-        <span>管理后台</span>
+        <span>{{ siteStore.siteName }}</span>
       </div>
       <el-menu
         :default-active="activeMenu"
@@ -110,7 +143,10 @@ function onUserCommand(command: string) {
           />
           <el-dropdown @command="onUserCommand">
             <span class="user-entry">
-              <span class="avatar">{{ avatarText }}</span>
+              <span class="avatar">
+                <img v-if="avatarURL" :src="avatarURL" alt="" />
+                <template v-else>{{ avatarText }}</template>
+              </span>
               {{ displayName }}
             </span>
             <template #dropdown>
@@ -237,11 +273,18 @@ function onUserCommand(command: string) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   border-radius: 50%;
   background: linear-gradient(135deg, #5b8cff, #7c6cff);
   color: #fff;
   font-size: 13px;
   font-weight: 700;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .main {

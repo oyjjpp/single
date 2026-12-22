@@ -1,6 +1,7 @@
 package user
 
 import (
+	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -37,6 +38,58 @@ func (h *Handler) List(c *gin.Context) {
 		}
 	}
 	result, err := h.service.List(c.Request.Context(), principal, query)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+func (h *Handler) Export(c *gin.Context) {
+	principal, ok := auth.GetPrincipal(c)
+	if !ok {
+		response.Fail(c, apperrors.ErrUnauthorized)
+		return
+	}
+	query := ListQuery{Keyword: c.Query("keyword")}
+	if raw := c.Query("status"); raw != "" {
+		if value, err := strconv.Atoi(raw); err == nil {
+			status := int8(value)
+			query.Status = &status
+		}
+	}
+	data, err := h.service.ExportCSV(c.Request.Context(), principal, query)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	c.Header("Content-Disposition", "attachment; filename=users.csv")
+	c.Data(http.StatusOK, "text/csv; charset=utf-8", data)
+}
+
+func (h *Handler) ImportTemplate(c *gin.Context) {
+	c.Header("Content-Disposition", "attachment; filename=users-import-template.csv")
+	c.Data(http.StatusOK, "text/csv; charset=utf-8", h.service.ImportTemplate())
+}
+
+func (h *Handler) Import(c *gin.Context) {
+	principal, ok := auth.GetPrincipal(c)
+	if !ok {
+		response.Fail(c, apperrors.ErrUnauthorized)
+		return
+	}
+	header, err := c.FormFile("file")
+	if err != nil {
+		response.Fail(c, apperrors.BadRequest("请上传 CSV 文件"))
+		return
+	}
+	src, err := header.Open()
+	if err != nil {
+		response.Fail(c, apperrors.ErrBadRequest)
+		return
+	}
+	defer src.Close()
+	result, err := h.service.ImportCSV(c.Request.Context(), principal, src)
 	if err != nil {
 		response.Fail(c, err)
 		return
@@ -105,6 +158,23 @@ func (h *Handler) UpdateStatus(c *gin.Context) {
 		return
 	}
 	if err := h.service.UpdateStatus(c.Request.Context(), principal, id, req.Status); err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, gin.H{})
+}
+
+func (h *Handler) ResetPassword(c *gin.Context) {
+	principal, id, ok := principalAndID(c)
+	if !ok {
+		return
+	}
+	var req ResetPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, apperrors.ErrBadRequest)
+		return
+	}
+	if err := h.service.ResetPassword(c.Request.Context(), principal, id, req.Password); err != nil {
 		response.Fail(c, err)
 		return
 	}

@@ -42,6 +42,20 @@ func (r *Repository) List(ctx context.Context, query ListQuery, scope permission
 	return users, total, err
 }
 
+func (r *Repository) ListAll(ctx context.Context, query ListQuery, scope permission.DataScope, limit int) ([]AdminUser, error) {
+	db := permission.ApplyDataScopeColumns(r.db.WithContext(ctx).Model(&AdminUser{}), scope, "dept_id", "id")
+	if query.Keyword != "" {
+		like := "%" + query.Keyword + "%"
+		db = db.Where("username LIKE ? OR nickname LIKE ? OR mobile LIKE ?", like, like, like)
+	}
+	if query.Status != nil {
+		db = db.Where("status = ?", *query.Status)
+	}
+	var users []AdminUser
+	err := db.Order("id DESC").Limit(limit).Find(&users).Error
+	return users, err
+}
+
 func (r *Repository) FindByID(ctx context.Context, tenantID, id uint64) (*AdminUser, error) {
 	var user AdminUser
 	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, id).Take(&user).Error; err != nil {

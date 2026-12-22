@@ -3,7 +3,7 @@
 本目录保存当前项目需要查阅的 SQL。
 
 - DDL 只保留最终表结构：[`schema.sql`](schema.sql)
-- 种子和权限数据按版本保留 `000002` 到 `000005` 的 `*.up.sql`
+- 种子和权限数据按版本保留 `000002` 到 `000007` 的 `*.up.sql`
 
 服务启动时仍以仓库根目录 `migrations/` 为准，由 golang-migrate 自动执行。历史建表和回滚脚本只放在 `migrations/`，不在本目录重复保存。
 
@@ -16,6 +16,8 @@
 | `000003_system_crud_permissions.up.sql` | 用户、角色、菜单的按钮权限 |
 | `000004_dept_scope_api_audit.up.sql` | 部门、数据权限、接口授权、操作日志相关数据 |
 | `000005_dict_config_login_log.up.sql` | 字典、系统参数、登录日志相关数据 |
+| `000006_reset_session_tenant.up.sql` | 重置密码、在线会话、租户管理相关数据 |
+| `000007_file_import_export.up.sql` | 文件管理、用户导入导出相关数据 |
 
 ## 当前数据表
 
@@ -38,6 +40,7 @@
 | `sys_dict_type` | 字典类型 |
 | `sys_dict_data` | 字典数据 |
 | `sys_config` | 系统参数 |
+| `sys_file` | 文件元数据 |
 
 ## 默认种子
 
@@ -48,4 +51,4 @@
 - 字典：`sys_normal_disable`，启用=`1`，停用=`0`
 - 参数：`site.name=管理后台`
 
-手工初始化空库时，先执行 `schema.sql`，再按顺序执行 `000002` 到 `000005` 的 `*.up.sql`。已有环境继续使用服务自动迁移即可。
+手工初始化空库时，先执行 `schema.sql`，再按顺序执行 `000002` 到 `000007` 的 `*.up.sql`。已有环境继续使用服务自动迁移即可。

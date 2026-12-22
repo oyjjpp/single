@@ -20,7 +20,9 @@ import {
   type MenuAdminItem,
   type RoleItem,
 } from '@/api/system'
+import { useStatusDict } from '@/composables/useDict'
 
+const { statusLabel } = useStatusDict()
 const loading = ref(false)
 const saving = ref(false)
 const dialogVisible = ref(false)
@@ -233,7 +235,7 @@ onMounted(loadRoles)
       <el-table-column prop="roleCode" label="角色编码" min-width="140" />
       <el-table-column prop="description" label="描述" min-width="180" />
       <el-table-column label="状态" width="90">
-        <template #default="{ row }">{{ row.status === 1 ? '启用' : '禁用' }}</template>
+          <template #default="{ row }">{{ statusLabel(row.status) }}</template>
       </el-table-column>
       <el-table-column prop="createdAt" label="创建时间" min-width="170" />
       <el-table-column label="操作" width="360" fixed="right">

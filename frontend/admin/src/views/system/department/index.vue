@@ -8,7 +8,9 @@ import {
   updateDepartment,
   type DeptItem,
 } from '@/api/system'
+import { useStatusDict } from '@/composables/useDict'
 
+const { statusLabel } = useStatusDict()
 const loading = ref(false)
 const saving = ref(false)
 const dialogVisible = ref(false)
@@ -113,7 +115,7 @@ onMounted(loadDepartments)
       <el-table-column prop="deptName" label="部门名称" min-width="200" />
       <el-table-column prop="sort" label="排序" width="80" />
       <el-table-column label="状态" width="90">
-        <template #default="{ row }">{{ row.status === 1 ? '启用' : '禁用' }}</template>
+        <template #default="{ row }">{{ statusLabel(row.status) }}</template>
       </el-table-column>
       <el-table-column label="操作" width="220" fixed="right">
         <template #default="{ row }">

@@ -15,6 +15,9 @@ const shortcuts = [
   { title: '系统参数', desc: '查看和调整站点配置', path: '/system/config', permission: 'system:config:list', tone: 'sand' },
   { title: '操作日志', desc: '追踪后台关键操作', path: '/audit/operation', permission: 'system:operation-log:list', tone: 'blue' },
   { title: '登录日志', desc: '查看登录成功与失败记录', path: '/audit/login', permission: 'system:login-log:list', tone: 'green' },
+  { title: '在线会话', desc: '查看当前登录会话并踢下线', path: '/system/session', permission: 'system:session:list', tone: 'violet' },
+  { title: '租户管理', desc: '创建租户并维护启停与有效期', path: '/system/tenant', permission: 'system:tenant:list', tone: 'sand' },
+  { title: '文件管理', desc: '上传、下载并按租户隔离文件', path: '/system/file', permission: 'system:file:list', tone: 'blue' },
 ]
 
 const visibleShortcuts = computed(() => shortcuts.filter((item) => userStore.hasPermission(item.permission)))

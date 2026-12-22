@@ -21,6 +21,38 @@ func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
 }
 
+const defaultSiteName = "管理后台"
+
+type SiteConfig struct {
+	SiteName string `json:"siteName"`
+}
+
+func (s *Service) SiteConfig(ctx context.Context, tenantID uint64) (*SiteConfig, error) {
+	name := defaultSiteName
+	row, err := s.repo.FindByKey(ctx, tenantID, "site.name")
+	if err == nil && strings.TrimSpace(row.ConfigValue) != "" {
+		name = strings.TrimSpace(row.ConfigValue)
+	} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	return &SiteConfig{SiteName: name}, nil
+}
+
+func (s *Service) PublicSiteConfig(ctx context.Context, tenantCode string) (*SiteConfig, error) {
+	code := strings.TrimSpace(tenantCode)
+	if code == "" {
+		code = "default"
+	}
+	tenantID, err := s.repo.FindTenantIDByCode(ctx, code)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return &SiteConfig{SiteName: defaultSiteName}, nil
+		}
+		return nil, err
+	}
+	return s.SiteConfig(ctx, tenantID)
+}
+
 func (s *Service) List(ctx context.Context, principal auth.Principal, query ListQuery) (*response.PageResult[Item], error) {
 	query.Page, query.PageSize = response.NormalizePage(query.Page, query.PageSize)
 	rows, total, err := s.repo.List(ctx, principal.TenantID, query)

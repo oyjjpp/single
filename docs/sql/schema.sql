@@ -238,3 +238,16 @@ CREATE TABLE sys_config (
     PRIMARY KEY (id),
     UNIQUE KEY uk_tenant_config_key (tenant_id, config_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE sys_file (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    original_name VARCHAR(255) NOT NULL,
+    storage_key VARCHAR(255) NOT NULL,
+    content_type VARCHAR(128) NOT NULL DEFAULT '',
+    size_bytes BIGINT NOT NULL DEFAULT 0,
+    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_tenant_created (tenant_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

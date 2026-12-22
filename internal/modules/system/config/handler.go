@@ -17,6 +17,29 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
+func (h *Handler) PublicSite(c *gin.Context) {
+	result, err := h.service.PublicSiteConfig(c.Request.Context(), c.Query("tenantCode"))
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+func (h *Handler) Site(c *gin.Context) {
+	principal, ok := auth.GetPrincipal(c)
+	if !ok {
+		response.Fail(c, apperrors.ErrUnauthorized)
+		return
+	}
+	result, err := h.service.SiteConfig(c.Request.Context(), principal.TenantID)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
 func (h *Handler) List(c *gin.Context) {
 	principal, ok := auth.GetPrincipal(c)
 	if !ok {

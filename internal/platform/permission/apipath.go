@@ -12,7 +12,7 @@ func NormalizeAPIPath(path string) string {
 	}
 	parts := strings.Split(path, "/")
 	for i, part := range parts {
-		if part != "" && isDigits(part) {
+		if part != "" && (isDigits(part) || isSessionID(part)) {
 			parts[i] = ":id"
 		}
 	}
@@ -22,6 +22,18 @@ func NormalizeAPIPath(path string) string {
 func isDigits(value string) bool {
 	for _, r := range value {
 		if !unicode.IsDigit(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func isSessionID(value string) bool {
+	if len(value) != 32 {
+		return false
+	}
+	for _, r := range value {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
 			return false
 		}
 	}

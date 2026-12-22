@@ -13,7 +13,9 @@ import {
   type DictDataItem,
   type DictTypeItem,
 } from '@/api/system'
+import { useStatusDict } from '@/composables/useDict'
 
+const { statusLabel } = useStatusDict()
 const typeLoading = ref(false)
 const dataLoading = ref(false)
 const typeSaving = ref(false)
@@ -217,7 +219,7 @@ onMounted(loadTypes)
         <el-table-column prop="dictName" label="名称" min-width="120" />
         <el-table-column prop="dictType" label="类型编码" min-width="140" />
         <el-table-column label="状态" width="80">
-          <template #default="{ row }">{{ row.status === 1 ? '启用' : '停用' }}</template>
+          <template #default="{ row }">{{ statusLabel(row.status) }}</template>
         </el-table-column>
         <el-table-column label="操作" width="140" fixed="right">
           <template #default="{ row }">
@@ -250,7 +252,7 @@ onMounted(loadTypes)
         <el-table-column prop="dictValue" label="值" min-width="100" />
         <el-table-column prop="sort" label="排序" width="80" />
         <el-table-column label="状态" width="80">
-          <template #default="{ row }">{{ row.status === 1 ? '启用' : '停用' }}</template>
+          <template #default="{ row }">{{ statusLabel(row.status) }}</template>
         </el-table-column>
         <el-table-column label="操作" width="140" fixed="right">
           <template #default="{ row }">

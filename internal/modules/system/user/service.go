@@ -1,8 +1,13 @@
 package user
 
 import (
+	"bytes"
 	"context"
+	"encoding/csv"
 	"errors"
+	"fmt"
+	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -10,6 +15,7 @@ import (
 
 	platformauth "admin-system/internal/platform/auth"
 	"admin-system/internal/platform/permission"
+	"admin-system/internal/platform/session"
 	"admin-system/internal/shared/constants"
 	apperrors "admin-system/internal/shared/errors"
 	"admin-system/internal/shared/response"
@@ -18,10 +24,11 @@ import (
 type Service struct {
 	repo       *Repository
 	permission *permission.Service
+	sessions   *session.Store
 }
 
-func NewService(repo *Repository, permissionService *permission.Service) *Service {
-	return &Service{repo: repo, permission: permissionService}
+func NewService(repo *Repository, permissionService *permission.Service, sessions *session.Store) *Service {
+	return &Service{repo: repo, permission: permissionService, sessions: sessions}
 }
 
 func (s *Service) List(ctx context.Context, principal platformauth.Principal, query ListQuery) (*response.PageResult[Item], error) {
@@ -49,6 +56,169 @@ func (s *Service) List(ctx context.Context, principal platformauth.Principal, qu
 		list = append(list, toItem(item, roleMap[item.ID]))
 	}
 	return &response.PageResult[Item]{List: list, Total: total, Page: query.Page, PageSize: query.PageSize}, nil
+}
+
+func (s *Service) ExportCSV(ctx context.Context, principal platformauth.Principal, query ListQuery) ([]byte, error) {
+	scope, err := s.permission.ResolveDataScope(ctx, principal)
+	if err != nil {
+		return nil, err
+	}
+	users, err := s.repo.ListAll(ctx, query, scope, 5000)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint64, 0, len(users))
+	for _, item := range users {
+		ids = append(ids, item.ID)
+	}
+	roleMap, err := s.repo.ListRolesByUserIDs(ctx, principal.TenantID, ids)
+	if err != nil {
+		return nil, err
+	}
+
+	var buf bytes.Buffer
+	buf.Write([]byte{0xEF, 0xBB, 0xBF})
+	writer := csv.NewWriter(&buf)
+	_ = writer.Write([]string{"username", "nickname", "mobile", "email", "deptId", "status", "roles", "createdAt"})
+	for _, user := range users {
+		item := toItem(user, roleMap[user.ID])
+		_ = writer.Write([]string{
+			item.Username,
+			item.Nickname,
+			item.Mobile,
+			item.Email,
+			strconv.FormatUint(item.DeptID, 10),
+			strconv.Itoa(int(item.Status)),
+			strings.Join(item.RoleNames, "|"),
+			item.CreatedAt,
+		})
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (s *Service) ImportTemplate() []byte {
+	var buf bytes.Buffer
+	buf.Write([]byte{0xEF, 0xBB, 0xBF})
+	writer := csv.NewWriter(&buf)
+	_ = writer.Write([]string{"username", "password", "nickname", "mobile", "email", "deptId", "status"})
+	_ = writer.Write([]string{"demo", "Passw0rd", "演示用户", "", "", "1", "1"})
+	writer.Flush()
+	return buf.Bytes()
+}
+
+type ImportResult struct {
+	Success int      `json:"success"`
+	Failed  int      `json:"failed"`
+	Errors  []string `json:"errors"`
+}
+
+func (s *Service) ImportCSV(ctx context.Context, principal platformauth.Principal, reader io.Reader) (*ImportResult, error) {
+	csvReader := csv.NewReader(reader)
+	csvReader.TrimLeadingSpace = true
+	records, err := csvReader.ReadAll()
+	if err != nil {
+		return nil, apperrors.BadRequest("CSV 解析失败")
+	}
+	if len(records) == 0 {
+		return nil, apperrors.BadRequest("CSV 内容为空")
+	}
+	start := 0
+	if looksLikeHeader(records[0]) {
+		start = 1
+	}
+	if len(records)-start > 1000 {
+		return nil, apperrors.BadRequest("单次最多导入 1000 行")
+	}
+
+	result := &ImportResult{Errors: make([]string, 0)}
+	for i := start; i < len(records); i++ {
+		row := records[i]
+		line := i + 1
+		if isEmptyRow(row) {
+			continue
+		}
+		req, parseErr := parseImportRow(row)
+		if parseErr != nil {
+			result.Failed++
+			result.Errors = append(result.Errors, fmt.Sprintf("第 %d 行：%s", line, parseErr.Error()))
+			continue
+		}
+		if _, createErr := s.Create(ctx, principal, req); createErr != nil {
+			result.Failed++
+			result.Errors = append(result.Errors, fmt.Sprintf("第 %d 行：%s", line, createErr.Error()))
+			continue
+		}
+		result.Success++
+	}
+	return result, nil
+}
+
+func looksLikeHeader(row []string) bool {
+	if len(row) == 0 {
+		return false
+	}
+	return strings.EqualFold(strings.TrimPrefix(strings.TrimSpace(row[0]), "\ufeff"), "username")
+}
+
+func isEmptyRow(row []string) bool {
+	for _, cell := range row {
+		if strings.TrimSpace(cell) != "" {
+			return false
+		}
+	}
+	return true
+}
+
+func parseImportRow(row []string) (SaveRequest, error) {
+	cell := func(idx int) string {
+		if idx >= len(row) {
+			return ""
+		}
+		return strings.TrimSpace(row[idx])
+	}
+	username := cell(0)
+	password := cell(1)
+	if username == "" || password == "" {
+		return SaveRequest{}, fmt.Errorf("用户名和密码不能为空")
+	}
+	var deptID uint64
+	if raw := cell(5); raw != "" {
+		parsed, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
+			return SaveRequest{}, fmt.Errorf("部门 ID 不正确")
+		}
+		deptID = parsed
+	}
+	status := constants.StatusEnabled
+	if raw := cell(6); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || (parsed != 0 && parsed != 1) {
+			return SaveRequest{}, fmt.Errorf("状态只能是 0 或 1")
+		}
+		value := int8(parsed)
+		return SaveRequest{
+			Username: username,
+			Password: password,
+			Nickname: cell(2),
+			Mobile:   cell(3),
+			Email:    cell(4),
+			DeptID:   deptID,
+			Status:   &value,
+		}, nil
+	}
+	return SaveRequest{
+		Username: username,
+		Password: password,
+		Nickname: cell(2),
+		Mobile:   cell(3),
+		Email:    cell(4),
+		DeptID:   deptID,
+		Status:   &status,
+	}, nil
 }
 
 func (s *Service) Detail(ctx context.Context, principal platformauth.Principal, id uint64) (*Item, error) {
@@ -129,12 +299,14 @@ func (s *Service) Update(ctx context.Context, principal platformauth.Principal, 
 		}
 		user.Status = *req.Status
 	}
+	passwordChanged := false
 	if strings.TrimSpace(req.Password) != "" {
 		hashed, hashErr := platformauth.HashPassword(req.Password)
 		if hashErr != nil {
 			return nil, hashErr
 		}
 		user.Password = hashed
+		passwordChanged = true
 	}
 	if err := s.repo.Save(ctx, user); err != nil {
 		return nil, err
@@ -143,6 +315,12 @@ func (s *Service) Update(ctx context.Context, principal platformauth.Principal, 
 		if err := s.repo.ReplaceRoles(ctx, principal.TenantID, user.ID, uniqueIDs(req.RoleIDs)); err != nil {
 			return nil, err
 		}
+	}
+	if passwordChanged {
+		_ = s.sessions.RevokeUser(ctx, principal.TenantID, user.ID)
+	}
+	if req.Status != nil && *req.Status != constants.StatusEnabled {
+		_ = s.sessions.RevokeUser(ctx, principal.TenantID, user.ID)
 	}
 	_ = s.permission.InvalidateUser(ctx, principal.TenantID, user.ID)
 	return s.Detail(ctx, principal, user.ID)
@@ -163,6 +341,32 @@ func (s *Service) UpdateStatus(ctx context.Context, principal platformauth.Princ
 	if err := s.repo.Save(ctx, user); err != nil {
 		return err
 	}
+	if status != constants.StatusEnabled {
+		_ = s.sessions.RevokeUser(ctx, principal.TenantID, user.ID)
+	}
+	return s.permission.InvalidateUser(ctx, principal.TenantID, user.ID)
+}
+
+func (s *Service) ResetPassword(ctx context.Context, principal platformauth.Principal, id uint64, password string) error {
+	user, err := s.visibleUser(ctx, principal, id)
+	if err != nil {
+		return err
+	}
+	if user.IsSuper == 1 && !principal.IsSuper {
+		return apperrors.Forbidden("不能重置超级管理员密码")
+	}
+	if len(strings.TrimSpace(password)) < 6 {
+		return apperrors.BadRequest("密码至少 6 位")
+	}
+	hashed, err := platformauth.HashPassword(password)
+	if err != nil {
+		return err
+	}
+	user.Password = hashed
+	if err := s.repo.Save(ctx, user); err != nil {
+		return err
+	}
+	_ = s.sessions.RevokeUser(ctx, principal.TenantID, user.ID)
 	return s.permission.InvalidateUser(ctx, principal.TenantID, user.ID)
 }
 
@@ -200,6 +404,7 @@ func (s *Service) Delete(ctx context.Context, principal platformauth.Principal, 
 	if err := s.repo.Delete(ctx, principal.TenantID, id); err != nil {
 		return err
 	}
+	_ = s.sessions.RevokeUser(ctx, principal.TenantID, id)
 	return s.permission.InvalidateUser(ctx, principal.TenantID, id)
 }
 

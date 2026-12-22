@@ -22,6 +22,14 @@ func (r *Repository) FindTenantByCode(ctx context.Context, code string) (*Tenant
 	return &tenant, nil
 }
 
+func (r *Repository) FindTenantByID(ctx context.Context, id uint64) (*Tenant, error) {
+	var tenant Tenant
+	if err := r.db.WithContext(ctx).Where("id = ?", id).Take(&tenant).Error; err != nil {
+		return nil, err
+	}
+	return &tenant, nil
+}
+
 func (r *Repository) FindUserByUsername(ctx context.Context, tenantID uint64, username string) (*AdminUser, error) {
 	var user AdminUser
 	if err := r.db.WithContext(ctx).

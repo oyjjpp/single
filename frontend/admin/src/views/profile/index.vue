@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { changePassword, updateProfile } from '@/api/auth'
+import { fetchFileBlob, uploadAvatar } from '@/api/system'
 import { useThemeStore } from '@/stores/theme'
 import { useUserStore } from '@/stores/user'
 
@@ -9,6 +10,9 @@ const userStore = useUserStore()
 const themeStore = useThemeStore()
 const savingProfile = ref(false)
 const savingPassword = ref(false)
+const uploadingAvatar = ref(false)
+const avatarPreview = ref('')
+const avatarInput = ref<HTMLInputElement | null>(null)
 
 const profileForm = reactive({
   username: '',
@@ -30,6 +34,48 @@ function fillProfile() {
   profileForm.mobile = userStore.profile?.mobile ?? ''
   profileForm.email = userStore.profile?.email ?? ''
   profileForm.avatar = userStore.profile?.avatar ?? ''
+  void refreshAvatarPreview()
+}
+
+async function refreshAvatarPreview() {
+  if (avatarPreview.value) {
+    URL.revokeObjectURL(avatarPreview.value)
+    avatarPreview.value = ''
+  }
+  const matched = profileForm.avatar.match(/\/files\/(\d+)\/content/)
+  if (!matched) {
+    return
+  }
+  try {
+    const blob = await fetchFileBlob(Number(matched[1]))
+    avatarPreview.value = URL.createObjectURL(blob)
+  } catch {
+    avatarPreview.value = ''
+  }
+}
+
+async function onAvatarChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) {
+    return
+  }
+  uploadingAvatar.value = true
+  try {
+    const uploaded = await uploadAvatar(file)
+    profileForm.avatar = uploaded.url
+    userStore.profile = await updateProfile({
+      nickname: profileForm.nickname,
+      avatar: profileForm.avatar,
+      mobile: profileForm.mobile,
+      email: profileForm.email,
+    })
+    fillProfile()
+    ElMessage.success('头像已更新')
+  } finally {
+    uploadingAvatar.value = false
+  }
 }
 
 async function submitProfile() {
@@ -94,8 +140,12 @@ onMounted(fillProfile)
         <el-form-item label="邮箱">
           <el-input v-model="profileForm.email" />
         </el-form-item>
-        <el-form-item label="头像地址">
-          <el-input v-model="profileForm.avatar" placeholder="可选，填写图片 URL" />
+        <el-form-item label="头像">
+          <div class="avatar-row">
+            <img v-if="avatarPreview" :src="avatarPreview" alt="" class="avatar-preview" />
+            <el-button :loading="uploadingAvatar" @click="avatarInput?.click()">上传头像</el-button>
+            <input ref="avatarInput" class="hidden-input" type="file" accept="image/*" @change="onAvatarChange" />
+          </div>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="savingProfile" @click="submitProfile">保存资料</el-button>
@@ -135,5 +185,22 @@ onMounted(fillProfile)
 .profile-page {
   display: grid;
   gap: 16px;
+}
+
+.avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.avatar-preview {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.hidden-input {
+  display: none;
 }
 </style>

@@ -8,7 +8,9 @@ import {
   updateApiResource,
   type ApiResourceItem,
 } from '@/api/system'
+import { useStatusDict } from '@/composables/useDict'
 
+const { statusLabel } = useStatusDict()
 const loading = ref(false)
 const saving = ref(false)
 const dialogVisible = ref(false)
@@ -119,7 +121,7 @@ onMounted(loadRows)
       <el-table-column prop="apiPath" label="路径" min-width="240" />
       <el-table-column prop="permission" label="权限编码" min-width="180" />
       <el-table-column label="状态" width="90">
-        <template #default="{ row }">{{ row.status === 1 ? '启用' : '停用' }}</template>
+        <template #default="{ row }">{{ statusLabel(row.status) }}</template>
       </el-table-column>
       <el-table-column label="操作" width="160" fixed="right">
         <template #default="{ row }">

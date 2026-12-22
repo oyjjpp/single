@@ -28,6 +28,14 @@ func SessionKey(tenantID, userID uint64, sessionID string) string {
 	return fmt.Sprintf("admin:session:%d:%d:%s", tenantID, userID, sessionID)
 }
 
+func SessionUserPrefix(tenantID, userID uint64) string {
+	return fmt.Sprintf("admin:session:%d:%d:", tenantID, userID)
+}
+
+func SessionTenantPrefix(tenantID uint64) string {
+	return fmt.Sprintf("admin:session:%d:", tenantID)
+}
+
 func PermissionKey(tenantID, userID uint64) string {
 	return fmt.Sprintf("admin:permission:%d:%d", tenantID, userID)
 }
@@ -57,6 +65,26 @@ func (c *Client) Del(ctx context.Context, keys ...string) error {
 		return nil
 	}
 	return c.rdb.Del(ctx, keys...).Err()
+}
+
+func (c *Client) ScanKeys(ctx context.Context, pattern string) ([]string, error) {
+	var cursor uint64
+	keys := make([]string, 0)
+	for {
+		batch, next, err := c.rdb.Scan(ctx, cursor, pattern, 100).Result()
+		if err != nil {
+			return nil, err
+		}
+		keys = append(keys, batch...)
+		cursor = next
+		if cursor == 0 {
+			return keys, nil
+		}
+	}
+}
+
+func (c *Client) TTL(ctx context.Context, key string) (time.Duration, error) {
+	return c.rdb.TTL(ctx, key).Result()
 }
 
 func (c *Client) DeleteByPrefix(ctx context.Context, prefix string) error {

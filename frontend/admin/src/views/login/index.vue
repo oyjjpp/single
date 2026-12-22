@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Lock, OfficeBuilding, User } from '@element-plus/icons-vue'
+import { useSiteStore } from '@/stores/site'
 import { useThemeStore } from '@/stores/theme'
 import { useUserStore } from '@/stores/user'
 import { addMenuRoutes } from '@/router/dynamic'
@@ -11,6 +12,7 @@ const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 const themeStore = useThemeStore()
+const siteStore = useSiteStore()
 const loading = ref(false)
 
 const form = reactive({
@@ -50,6 +52,17 @@ async function onSubmit() {
     loading.value = false
   }
 }
+
+onMounted(() => {
+  void siteStore.loadPublic(form.tenantCode)
+})
+
+watch(
+  () => form.tenantCode,
+  (value) => {
+    void siteStore.loadPublic(value)
+  },
+)
 </script>
 
 <template>
@@ -75,7 +88,7 @@ async function onSubmit() {
             </defs>
           </svg>
         </span>
-        <span>管理后台</span>
+        <span>{{ siteStore.siteName }}</span>
       </div>
       <el-switch
         :model-value="themeStore.isDark"
@@ -89,7 +102,7 @@ async function onSubmit() {
     <main class="login-main">
       <section class="intro">
         <p class="eyebrow">模块化单体管理平台</p>
-        <h1>欢迎使用 <em>管理后台</em></h1>
+        <h1>欢迎使用 <em>{{ siteStore.siteName }}</em></h1>
         <p class="lead">
           面向内部运营与系统管理场景，提供登录鉴权、权限管控、审计留痕和可扩展的业务模块入口。
         </p>
@@ -143,7 +156,7 @@ async function onSubmit() {
       </section>
     </main>
 
-    <footer class="login-footer">管理后台 · 本地开发环境</footer>
+    <footer class="login-footer">{{ siteStore.siteName }} · 本地开发环境</footer>
   </div>
 </template>
 

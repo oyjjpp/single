@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { fetchMenus, fetchPermissions, fetchProfile, login as loginApi, logout as logoutApi } from '@/api/auth'
+import { useSiteStore } from '@/stores/site'
 import { clearTokens, getAccessToken, setTokens } from '@/api/http'
 import type { MenuItem, UserProfile } from '@/types/api'
 
@@ -33,6 +34,7 @@ export const useUserStore = defineStore('user', () => {
     profile.value = await fetchProfile()
     permissions.value = await fetchPermissions()
     menus.value = await fetchMenus()
+    await useSiteStore().loadAuthed()
     routesReady.value = true
   }
 

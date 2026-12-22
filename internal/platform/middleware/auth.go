@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -55,6 +56,27 @@ func Authenticate(tokens *auth.TokenManager, cacheClient *cache.Client, db *gorm
 		}
 		if user.Status != constants.StatusEnabled {
 			response.Abort(c, apperrors.Unauthorized("账号已禁用"))
+			return
+		}
+
+		var tenantStatus struct {
+			Status   int8
+			ExpireAt *time.Time
+		}
+		if err := db.WithContext(c.Request.Context()).
+			Table("sys_tenant").
+			Select("status, expire_at").
+			Where("id = ?", user.TenantID).
+			Take(&tenantStatus).Error; err != nil {
+			response.Abort(c, apperrors.ErrUnauthorized)
+			return
+		}
+		if tenantStatus.Status != constants.StatusEnabled {
+			response.Abort(c, apperrors.Unauthorized("租户已禁用"))
+			return
+		}
+		if tenantStatus.ExpireAt != nil && tenantStatus.ExpireAt.Before(time.Now()) {
+			response.Abort(c, apperrors.Unauthorized("租户已过期"))
 			return
 		}
 

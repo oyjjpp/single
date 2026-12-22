@@ -6,17 +6,29 @@ import {
   deleteUser,
   fetchDepartments,
   fetchRoles,
+  downloadUserImportTemplate,
+  exportUsers,
   fetchUsers,
+  importUsers,
+  resetUserPassword,
   updateUser,
   updateUserStatus,
   type DeptItem,
   type RoleItem,
   type UserItem,
 } from '@/api/system'
+import { useStatusDict } from '@/composables/useDict'
 
+const { options: statusOptions } = useStatusDict()
 const loading = ref(false)
 const saving = ref(false)
+const importing = ref(false)
+const importInput = ref<HTMLInputElement | null>(null)
 const dialogVisible = ref(false)
+const resetVisible = ref(false)
+const resetUserId = ref<number | null>(null)
+const resetUsername = ref('')
+const resetPassword = ref('')
 const editingId = ref<number | null>(null)
 const users = ref<UserItem[]>([])
 const roles = ref<RoleItem[]>([])
@@ -130,12 +142,65 @@ async function onDelete(row: UserItem) {
   await loadUsers()
 }
 
+function openReset(row: UserItem) {
+  resetUserId.value = row.id
+  resetUsername.value = row.username
+  resetPassword.value = ''
+  resetVisible.value = true
+}
+
+async function submitReset() {
+  if (!resetUserId.value) {
+    return
+  }
+  if (resetPassword.value.trim().length < 6) {
+    ElMessage.warning('密码至少 6 位')
+    return
+  }
+  saving.value = true
+  try {
+    await resetUserPassword(resetUserId.value, resetPassword.value)
+    ElMessage.success('密码已重置，该用户需重新登录')
+    resetVisible.value = false
+  } finally {
+    saving.value = false
+  }
+}
+
 async function onStatusChange(row: UserItem, status: number) {
   try {
     await updateUserStatus(row.id, status)
     ElMessage.success('状态已更新')
   } catch {
     row.status = status === 1 ? 0 : 1
+  }
+}
+
+async function onExport() {
+  await exportUsers({
+    keyword: query.keyword,
+    status: query.status === '' ? undefined : query.status,
+  })
+}
+
+async function onImportChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) {
+    return
+  }
+  importing.value = true
+  try {
+    const result = await importUsers(file)
+    if (result.failed > 0) {
+      ElMessage.warning(`导入完成：成功 ${result.success}，失败 ${result.failed}`)
+    } else {
+      ElMessage.success(`成功导入 ${result.success} 个用户`)
+    }
+    await loadUsers()
+  } finally {
+    importing.value = false
   }
 }
 
@@ -150,7 +215,13 @@ onMounted(async () => {
     <template #header>
       <div class="toolbar">
         <span>用户管理</span>
-        <el-button v-permission="'system:user:create'" type="primary" @click="openCreate">新增用户</el-button>
+        <div class="toolbar-actions">
+          <el-button v-permission="'system:user:export'" @click="onExport">导出</el-button>
+          <el-button v-permission="'system:user:import'" @click="downloadUserImportTemplate">下载模板</el-button>
+          <el-button v-permission="'system:user:import'" :loading="importing" @click="importInput?.click()">导入</el-button>
+          <el-button v-permission="'system:user:create'" type="primary" @click="openCreate">新增用户</el-button>
+        </div>
+        <input ref="importInput" class="hidden-input" type="file" accept=".csv,text/csv" @change="onImportChange" />
       </div>
     </template>
 
@@ -160,8 +231,7 @@ onMounted(async () => {
       </el-form-item>
       <el-form-item>
         <el-select v-model="query.status" placeholder="状态" clearable style="width: 120px">
-          <el-option label="启用" :value="1" />
-          <el-option label="禁用" :value="0" />
+          <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="Number(item.value)" />
         </el-select>
       </el-form-item>
       <el-form-item>
@@ -188,9 +258,10 @@ onMounted(async () => {
         </template>
       </el-table-column>
       <el-table-column prop="createdAt" label="创建时间" min-width="170" />
-      <el-table-column label="操作" width="160" fixed="right">
+      <el-table-column label="操作" width="220" fixed="right">
         <template #default="{ row }">
           <el-button v-permission="'system:user:update'" link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button v-permission="'system:user:reset-password'" link type="primary" @click="openReset(row)">重置密码</el-button>
           <el-button v-permission="'system:user:delete'" link type="danger" @click="onDelete(row)">删除</el-button>
         </template>
       </el-table-column>
@@ -212,8 +283,8 @@ onMounted(async () => {
       <el-form-item label="用户名">
         <el-input v-model="form.username" :disabled="Boolean(editingId)" />
       </el-form-item>
-      <el-form-item :label="editingId ? '重置密码' : '密码'">
-        <el-input v-model="form.password" type="password" show-password :placeholder="editingId ? '不修改请留空' : ''" />
+      <el-form-item v-if="!editingId" label="密码">
+        <el-input v-model="form.password" type="password" show-password />
       </el-form-item>
       <el-form-item label="昵称">
         <el-input v-model="form.nickname" />
@@ -243,6 +314,21 @@ onMounted(async () => {
       <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
     </template>
   </el-dialog>
+
+  <el-dialog v-model="resetVisible" title="重置密码" width="420px" destroy-on-close>
+    <el-form label-width="88px">
+      <el-form-item label="用户">
+        <el-input :model-value="resetUsername" disabled />
+      </el-form-item>
+      <el-form-item label="新密码">
+        <el-input v-model="resetPassword" type="password" show-password placeholder="至少 6 位" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="resetVisible = false">取消</el-button>
+      <el-button type="primary" :loading="saving" @click="submitReset">确认重置</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <style scoped>
@@ -251,6 +337,15 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.toolbar-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.hidden-input {
+  display: none;
 }
 
 .pager {
