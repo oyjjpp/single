@@ -45,3 +45,17 @@ func Forbidden(message string) *AppError {
 	}
 	return New(403, message, http.StatusForbidden)
 }
+
+func NotFound(message string) *AppError {
+	if message == "" {
+		return ErrNotFound
+	}
+	return New(404, message, http.StatusNotFound)
+}
+
+func Conflict(message string) *AppError {
+	if message == "" {
+		return ErrConflict
+	}
+	return New(409, message, http.StatusConflict)
+}

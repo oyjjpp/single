@@ -3,6 +3,7 @@ package permission
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"time"
 
@@ -79,4 +80,18 @@ func (s *Service) InvalidateUser(ctx context.Context, tenantID, userID uint64) e
 		cache.MenusKey(tenantID, userID),
 		cache.RolesKey(tenantID, userID),
 	)
+}
+
+func (s *Service) InvalidateTenant(ctx context.Context, tenantID uint64) error {
+	prefixes := []string{
+		fmt.Sprintf("admin:permission:%d:", tenantID),
+		fmt.Sprintf("admin:menus:%d:", tenantID),
+		fmt.Sprintf("admin:roles:%d:", tenantID),
+	}
+	for _, prefix := range prefixes {
+		if err := s.cache.DeleteByPrefix(ctx, prefix); err != nil {
+			return err
+		}
+	}
+	return nil
 }
