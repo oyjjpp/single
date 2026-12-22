@@ -1,0 +1,17 @@
+DROP TABLE IF EXISTS sys_config;
+DROP TABLE IF EXISTS sys_dict_data;
+DROP TABLE IF EXISTS sys_dict_type;
+DROP TABLE IF EXISTS sys_operation_log;
+DROP TABLE IF EXISTS sys_login_log;
+DROP TABLE IF EXISTS sys_role_data_scope_dept;
+DROP TABLE IF EXISTS sys_role_data_scope;
+DROP TABLE IF EXISTS sys_role_api;
+DROP TABLE IF EXISTS sys_api_resource;
+DROP TABLE IF EXISTS sys_role_menu;
+DROP TABLE IF EXISTS sys_menu;
+DROP TABLE IF EXISTS sys_user_role;
+DROP TABLE IF EXISTS sys_role;
+DROP TABLE IF EXISTS sys_user_dept;
+DROP TABLE IF EXISTS sys_admin_user;
+DROP TABLE IF EXISTS sys_department;
+DROP TABLE IF EXISTS sys_tenant;

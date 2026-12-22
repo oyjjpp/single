@@ -1,0 +1,83 @@
+# Admin System
+
+Go + Vue 模块化单体管理后台。当前仓库已完成设计方案中的**第一阶段（项目基础）**，并打通登录、当前用户信息和动态菜单，便于本地启动验证。
+
+## 技术栈
+
+- 后端：Go 1.26 + Gin + GORM + MySQL + Redis + Zap + Viper
+- 前端：Vue 3 + TypeScript + Vite + Element Plus + Pinia + Vue Router
+- 部署：前端构建产物输出到 `web/admin/dist`，由 Go `embed` 嵌入
+
+## 目录
+
+```text
+cmd/server            服务入口
+internal/bootstrap    配置、数据库、路由、静态资源
+internal/platform     认证、权限、租户、缓存、中间件
+internal/modules      业务模块
+internal/shared       统一响应、错误和工具
+frontend/admin        Vue 管理端
+migrations            版本化 SQL
+web/admin/dist        前端构建产物
+```
+
+## 本地启动
+
+依赖：Go 1.26+、Node.js 20+、Docker。本地 Compose 将 MySQL 映射到 `3309`、Redis 映射到 `6380`，避免与本机已有服务冲突。
+
+```bash
+# 1. 启动 MySQL 和 Redis
+docker compose up -d
+
+# 2. 启动后端（会自动执行迁移和种子数据）
+go run ./cmd/server
+
+# 3. 另开终端启动前端
+cd frontend/admin
+npm install
+npm run dev
+```
+
+- 前端开发地址：http://127.0.0.1:5173
+- 后端地址：http://127.0.0.1:8080
+- 默认账号：`admin` / `Admin@123456`
+- 默认租户：`default`
+
+生产构建：
+
+```bash
+make build
+./bin/admin-server
+```
+
+## 已实现接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/healthz` | 存活检查 |
+| GET | `/readyz` | 就绪检查 |
+| POST | `/api/v1/admin/auth/login` | 登录 |
+| POST | `/api/v1/admin/auth/refresh` | 刷新 Token |
+| POST | `/api/v1/admin/auth/logout` | 退出 |
+| GET | `/api/v1/admin/auth/me` | 当前用户 |
+| GET | `/api/v1/admin/auth/permissions` | 当前用户权限编码 |
+| GET | `/api/v1/admin/menus` | 当前用户菜单树 |
+
+未匹配的 `/api` 路径返回 JSON 404，其它路径回退到 Vue SPA。
+
+## 配置
+
+默认读取 `configs/config.yaml`。`APP_ENV=production` 时读取 `configs/config.prod.yaml`。
+
+可用环境变量覆盖：`MYSQL_DSN`、`REDIS_ADDR`、`REDIS_PASSWORD`、`JWT_SECRET`、`HTTP_ADDR`。
+
+生产环境必须通过环境变量注入数据库 DSN 和 JWT 密钥，不要把真实密钥提交到仓库。
+
+## 后续阶段
+
+按设计方案继续推进：
+
+1. 用户、部门管理
+2. 角色、菜单、按钮资源和动态授权
+3. API 权限与数据权限
+4. 租户管理、缓存失效、审计日志和运维能力

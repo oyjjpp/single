@@ -1,0 +1,32 @@
+# Binaries
+bin/
+*.exe
+*.test
+*.out
+
+# Go
+vendor/
+
+# Frontend
+frontend/admin/node_modules/
+frontend/admin/dist/
+
+# Embedded build artifacts (keep placeholder)
+web/admin/dist/*
+!web/admin/dist/.gitkeep
+!web/admin/dist/index.html
+
+# Config secrets
+.env
+.env.*
+!.env.example
+configs/config.local.yaml
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Logs
+*.log
+logs/

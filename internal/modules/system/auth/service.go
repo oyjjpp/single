@@ -1,0 +1,177 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"time"
+
+	"gorm.io/gorm"
+
+	platformauth "admin-system/internal/platform/auth"
+	"admin-system/internal/platform/cache"
+	"admin-system/internal/platform/permission"
+	"admin-system/internal/shared/constants"
+	apperrors "admin-system/internal/shared/errors"
+	"admin-system/internal/shared/utils"
+)
+
+const maxLoginFailures = 5
+
+type Service struct {
+	repo       *Repository
+	tokens     *platformauth.TokenManager
+	cache      *cache.Client
+	permission *permission.Service
+}
+
+func NewService(repo *Repository, tokens *platformauth.TokenManager, cacheClient *cache.Client, permissionService *permission.Service) *Service {
+	return &Service{repo: repo, tokens: tokens, cache: cacheClient, permission: permissionService}
+}
+
+func (s *Service) Login(ctx context.Context, req LoginRequest, ip, userAgent string) (*TokenResponse, error) {
+	tenantCode := utils.FirstNonEmpty(req.TenantCode, constants.DefaultTenantCode)
+	failKey := cache.LoginFailKey(ip, req.Username)
+	if n, err := s.cache.Get(ctx, failKey); err == nil {
+		if count, convErr := strconv.Atoi(n); convErr == nil && count >= maxLoginFailures {
+			return nil, apperrors.ErrTooManyRequest
+		}
+	}
+
+	tenant, err := s.repo.FindTenantByCode(ctx, tenantCode)
+	if err != nil {
+		s.recordFailure(ctx, 0, 0, req.Username, ip, userAgent, "租户不存在")
+		s.bumpFailure(ctx, failKey)
+		return nil, apperrors.Unauthorized("账号或密码错误")
+	}
+	if tenant.Status != constants.StatusEnabled {
+		s.recordFailure(ctx, tenant.ID, 0, req.Username, ip, userAgent, "租户已禁用")
+		return nil, apperrors.Unauthorized("租户已禁用")
+	}
+	if tenant.ExpireAt != nil && tenant.ExpireAt.Before(time.Now()) {
+		s.recordFailure(ctx, tenant.ID, 0, req.Username, ip, userAgent, "租户已过期")
+		return nil, apperrors.Unauthorized("租户已过期")
+	}
+
+	user, err := s.repo.FindUserByUsername(ctx, tenant.ID, req.Username)
+	if err != nil {
+		s.recordFailure(ctx, tenant.ID, 0, req.Username, ip, userAgent, "用户不存在")
+		s.bumpFailure(ctx, failKey)
+		return nil, apperrors.Unauthorized("账号或密码错误")
+	}
+	if user.Status != constants.StatusEnabled {
+		s.recordFailure(ctx, tenant.ID, user.ID, req.Username, ip, userAgent, "账号已禁用")
+		return nil, apperrors.Unauthorized("账号已禁用")
+	}
+	if !platformauth.CheckPassword(user.Password, req.Password) {
+		s.recordFailure(ctx, tenant.ID, user.ID, req.Username, ip, userAgent, "密码错误")
+		s.bumpFailure(ctx, failKey)
+		return nil, apperrors.Unauthorized("账号或密码错误")
+	}
+
+	tokens, err := s.issueSession(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	_ = s.cache.Del(ctx, failKey)
+	_ = s.repo.CreateLoginLog(ctx, &LoginLog{
+		TenantID:  tenant.ID,
+		UserID:    user.ID,
+		Username:  user.Username,
+		Success:   1,
+		IP:        ip,
+		UserAgent: truncate(userAgent, 255),
+	})
+	return tokens, nil
+}
+
+func (s *Service) Logout(ctx context.Context, principal platformauth.Principal) error {
+	return s.cache.Del(ctx, cache.SessionKey(principal.TenantID, principal.UserID, principal.SessionID))
+}
+
+func (s *Service) Refresh(ctx context.Context, refreshToken string) (*TokenResponse, error) {
+	claims, err := s.tokens.Parse(refreshToken)
+	if err != nil || claims.TokenType != platformauth.TokenTypeRefresh {
+		return nil, apperrors.ErrUnauthorized
+	}
+
+	sessionKey := cache.SessionKey(claims.TenantID, claims.UserID, claims.SessionID)
+	stored, err := s.cache.Get(ctx, sessionKey)
+	if err != nil || stored != refreshToken {
+		return nil, apperrors.ErrUnauthorized
+	}
+
+	user, err := s.repo.FindUserByID(ctx, claims.TenantID, claims.UserID)
+	if err != nil || user.Status != constants.StatusEnabled {
+		_ = s.cache.Del(ctx, sessionKey)
+		return nil, apperrors.ErrUnauthorized
+	}
+
+	_ = s.cache.Del(ctx, sessionKey)
+	return s.issueSession(ctx, user)
+}
+
+func (s *Service) Profile(ctx context.Context, principal platformauth.Principal) (*ProfileResponse, error) {
+	user, err := s.repo.FindUserByID(ctx, principal.TenantID, principal.UserID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrUnauthorized
+		}
+		return nil, err
+	}
+	return &ProfileResponse{
+		ID:       user.ID,
+		TenantID: user.TenantID,
+		Username: user.Username,
+		Nickname: user.Nickname,
+		Avatar:   user.Avatar,
+		IsSuper:  user.IsSuper == 1,
+	}, nil
+}
+
+func (s *Service) Permissions(ctx context.Context, principal platformauth.Principal) ([]string, error) {
+	return s.permission.ListPermissions(ctx, principal)
+}
+
+func (s *Service) issueSession(ctx context.Context, user *AdminUser) (*TokenResponse, error) {
+	sessionID := utils.NewID()
+	access, _, err := s.tokens.Issue(user.ID, user.TenantID, user.Username, sessionID, platformauth.TokenTypeAccess)
+	if err != nil {
+		return nil, err
+	}
+	refresh, _, err := s.tokens.Issue(user.ID, user.TenantID, user.Username, sessionID, platformauth.TokenTypeRefresh)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.cache.Set(ctx, cache.SessionKey(user.TenantID, user.ID, sessionID), refresh, s.tokens.RefreshTTL()); err != nil {
+		return nil, err
+	}
+	return &TokenResponse{
+		AccessToken:  access,
+		RefreshToken: refresh,
+		ExpiresIn:    int64(s.tokens.AccessTTL().Seconds()),
+	}, nil
+}
+
+func (s *Service) recordFailure(ctx context.Context, tenantID, userID uint64, username, ip, userAgent, reason string) {
+	_ = s.repo.CreateLoginLog(ctx, &LoginLog{
+		TenantID:   tenantID,
+		UserID:     userID,
+		Username:   username,
+		Success:    0,
+		IP:         ip,
+		UserAgent:  truncate(userAgent, 255),
+		FailReason: reason,
+	})
+}
+
+func (s *Service) bumpFailure(ctx context.Context, key string) {
+	_, _ = s.cache.IncrExpire(ctx, key, 15*time.Minute)
+}
+
+func truncate(value string, max int) string {
+	if len(value) <= max {
+		return value
+	}
+	return value[:max]
+}

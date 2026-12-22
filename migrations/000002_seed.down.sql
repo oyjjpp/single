@@ -1,0 +1,9 @@
+DELETE FROM sys_api_resource WHERE tenant_id = 1;
+DELETE FROM sys_role_menu WHERE tenant_id = 1;
+DELETE FROM sys_menu WHERE tenant_id = 1;
+DELETE FROM sys_role_data_scope WHERE tenant_id = 1;
+DELETE FROM sys_user_role WHERE tenant_id = 1;
+DELETE FROM sys_role WHERE tenant_id = 1;
+DELETE FROM sys_admin_user WHERE tenant_id = 1;
+DELETE FROM sys_department WHERE tenant_id = 1;
+DELETE FROM sys_tenant WHERE id = 1;
