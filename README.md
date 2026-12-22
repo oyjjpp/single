@@ -70,6 +70,10 @@ make build
 | GET/POST/PUT/DELETE | `/api/v1/admin/departments` | 部门选项、部门树和增删改查 |
 | GET/POST/PUT/DELETE | `/api/v1/admin/api-resources` | 接口资源登记 |
 | GET | `/api/v1/admin/operation-logs` | 操作日志查询 |
+| GET | `/api/v1/admin/login-logs` | 登录日志查询 |
+| GET/POST/PUT/DELETE | `/api/v1/admin/dicts` | 字典类型增删改查、字典数据 |
+| GET | `/api/v1/admin/dict-options` | 按类型编码读取启用中的字典选项 |
+| GET/POST/PUT/DELETE | `/api/v1/admin/configs` | 系统参数增删改查 |
 
 未匹配的 `/api` 路径返回 JSON 404，其它路径回退到 Vue SPA。
 
@@ -81,10 +85,12 @@ make build
 
 生产环境必须通过环境变量注入数据库 DSN 和 JWT 密钥，不要把真实密钥提交到仓库。
 
+前端在访问令牌过期返回 401 时，会使用刷新令牌自动续期并重试原请求；刷新失败则回到登录页。
+
 ## 后续阶段
 
 按设计方案继续推进：
 
-1. 字典与系统参数
-2. 登录日志查询页
-3. 租户管理、文件、定时任务和接口文档
+1. 租户管理、重置密码和在线会话
+2. 文件上传
+3. 定时任务、接口文档、验证码、导入导出、通知和监控

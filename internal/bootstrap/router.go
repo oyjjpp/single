@@ -8,10 +8,13 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
+	"admin-system/internal/modules/audit/login_log"
 	"admin-system/internal/modules/audit/operation_log"
 	"admin-system/internal/modules/system/apiresource"
 	"admin-system/internal/modules/system/auth"
+	sysconfig "admin-system/internal/modules/system/config"
 	"admin-system/internal/modules/system/department"
+	"admin-system/internal/modules/system/dict"
 	"admin-system/internal/modules/system/menu"
 	"admin-system/internal/modules/system/role"
 	"admin-system/internal/modules/system/user"
@@ -89,6 +92,18 @@ func NewRouter(deps RouterDeps) (*gin.Engine, error) {
 	opService := operation_log.NewService(opRepo)
 	opHandler := operation_log.NewHandler(opService)
 
+	loginLogRepo := login_log.NewRepository(deps.DB)
+	loginLogService := login_log.NewService(loginLogRepo)
+	loginLogHandler := login_log.NewHandler(loginLogService)
+
+	dictRepo := dict.NewRepository(deps.DB)
+	dictService := dict.NewService(dictRepo)
+	dictHandler := dict.NewHandler(dictService)
+
+	configRepo := sysconfig.NewRepository(deps.DB)
+	configService := sysconfig.NewService(configRepo)
+	configHandler := sysconfig.NewHandler(configService)
+
 	require := func(code string) gin.HandlerFunc {
 		return middleware.RequirePermission(deps.Permission, code)
 	}
@@ -148,6 +163,22 @@ func NewRouter(deps RouterDeps) (*gin.Engine, error) {
 			secured.DELETE("/api-resources/:id", require("system:api:delete"), apiHandler.Delete)
 
 			secured.GET("/operation-logs", require("system:operation-log:list"), opHandler.List)
+			secured.GET("/login-logs", require("system:login-log:list"), loginLogHandler.List)
+
+			secured.GET("/dicts", require("system:dict:list"), dictHandler.ListTypes)
+			secured.POST("/dicts", require("system:dict:create"), dictHandler.CreateType)
+			secured.GET("/dict-options", dictHandler.Options)
+			secured.GET("/dicts/:id/data", require("system:dict:list"), dictHandler.ListData)
+			secured.PUT("/dicts/:id", require("system:dict:update"), dictHandler.UpdateType)
+			secured.DELETE("/dicts/:id", require("system:dict:delete"), dictHandler.DeleteType)
+			secured.POST("/dict-data", require("system:dict:create"), dictHandler.CreateData)
+			secured.PUT("/dict-data/:id", require("system:dict:update"), dictHandler.UpdateData)
+			secured.DELETE("/dict-data/:id", require("system:dict:delete"), dictHandler.DeleteData)
+
+			secured.GET("/configs", require("system:config:list"), configHandler.List)
+			secured.POST("/configs", require("system:config:create"), configHandler.Create)
+			secured.PUT("/configs/:id", require("system:config:update"), configHandler.Update)
+			secured.DELETE("/configs/:id", require("system:config:delete"), configHandler.Delete)
 		}
 	}
 

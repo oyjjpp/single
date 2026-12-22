@@ -138,6 +138,73 @@ export interface OperationLogItem {
   createdAt: string
 }
 
+export interface LoginLogItem {
+  id: number
+  userId: number
+  username: string
+  success: boolean
+  ip: string
+  userAgent: string
+  failReason: string
+  createdAt: string
+}
+
+export interface DictTypeItem {
+  id: number
+  dictName: string
+  dictType: string
+  status: number
+  remark: string
+  createdAt: string
+}
+
+export interface DictTypeSavePayload {
+  dictName: string
+  dictType: string
+  status: number
+  remark: string
+}
+
+export interface DictDataItem {
+  id: number
+  dictType: string
+  dictLabel: string
+  dictValue: string
+  sort: number
+  status: number
+  remark: string
+}
+
+export interface DictDataSavePayload {
+  dictType: string
+  dictLabel: string
+  dictValue: string
+  sort: number
+  status: number
+  remark: string
+}
+
+export interface DictOptionItem {
+  label: string
+  value: string
+}
+
+export interface ConfigItem {
+  id: number
+  configName: string
+  configKey: string
+  configValue: string
+  remark: string
+  createdAt: string
+}
+
+export interface ConfigSavePayload {
+  configName: string
+  configKey: string
+  configValue: string
+  remark: string
+}
+
 export async function fetchUsers(params: Record<string, unknown>) {
   const { data } = await http.get<ApiBody<PageResult<UserItem>>>('/users', { params })
   return data.data
@@ -272,4 +339,71 @@ export async function deleteApiResource(id: number) {
 export async function fetchOperationLogs(params: Record<string, unknown>) {
   const { data } = await http.get<ApiBody<PageResult<OperationLogItem>>>('/operation-logs', { params })
   return data.data
+}
+
+export async function fetchLoginLogs(params: Record<string, unknown>) {
+  const { data } = await http.get<ApiBody<PageResult<LoginLogItem>>>('/login-logs', { params })
+  return data.data
+}
+
+export async function fetchDictTypes(params: Record<string, unknown>) {
+  const { data } = await http.get<ApiBody<PageResult<DictTypeItem>>>('/dicts', { params })
+  return data.data
+}
+
+export async function createDictType(payload: DictTypeSavePayload) {
+  const { data } = await http.post<ApiBody<DictTypeItem>>('/dicts', payload)
+  return data.data
+}
+
+export async function updateDictType(id: number, payload: DictTypeSavePayload) {
+  const { data } = await http.put<ApiBody<DictTypeItem>>(`/dicts/${id}`, payload)
+  return data.data
+}
+
+export async function deleteDictType(id: number) {
+  await http.delete(`/dicts/${id}`)
+}
+
+export async function fetchDictData(typeId: number) {
+  const { data } = await http.get<ApiBody<DictDataItem[]>>(`/dicts/${typeId}/data`)
+  return data.data ?? []
+}
+
+export async function createDictData(payload: DictDataSavePayload) {
+  const { data } = await http.post<ApiBody<DictDataItem>>('/dict-data', payload)
+  return data.data
+}
+
+export async function updateDictData(id: number, payload: DictDataSavePayload) {
+  const { data } = await http.put<ApiBody<DictDataItem>>(`/dict-data/${id}`, payload)
+  return data.data
+}
+
+export async function deleteDictData(id: number) {
+  await http.delete(`/dict-data/${id}`)
+}
+
+export async function fetchDictOptions(type: string) {
+  const { data } = await http.get<ApiBody<DictOptionItem[]>>('/dict-options', { params: { type } })
+  return data.data ?? []
+}
+
+export async function fetchConfigs(params: Record<string, unknown>) {
+  const { data } = await http.get<ApiBody<PageResult<ConfigItem>>>('/configs', { params })
+  return data.data
+}
+
+export async function createConfig(payload: ConfigSavePayload) {
+  const { data } = await http.post<ApiBody<ConfigItem>>('/configs', payload)
+  return data.data
+}
+
+export async function updateConfig(id: number, payload: ConfigSavePayload) {
+  const { data } = await http.put<ApiBody<ConfigItem>>(`/configs/${id}`, payload)
+  return data.data
+}
+
+export async function deleteConfig(id: number) {
+  await http.delete(`/configs/${id}`)
 }
