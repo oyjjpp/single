@@ -1,7 +1,22 @@
 :root {
   font-family: 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
-  color: #1f2a37;
-  background: #f5f7fb;
+  color: var(--app-text);
+  background: var(--app-bg);
+  --app-bg: #f5f7fb;
+  --app-text: #1f2a37;
+  --app-aside-bg: #111827;
+  --app-header-bg: #ffffff;
+  --app-border: #e5e7eb;
+  --app-login-bg: linear-gradient(180deg, #eef2ff 0%, #f8fafc 100%);
+}
+
+html.dark {
+  --app-bg: #0a0a0a;
+  --app-text: #e5e7eb;
+  --app-aside-bg: #141414;
+  --app-header-bg: #141414;
+  --app-border: #303030;
+  --app-login-bg: linear-gradient(180deg, #111827 0%, #0a0a0a 100%);
 }
 
 * {
@@ -13,6 +28,8 @@ body,
 #app {
   margin: 0;
   min-height: 100%;
+  background: var(--app-bg);
+  color: var(--app-text);
 }
 
 a {

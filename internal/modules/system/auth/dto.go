@@ -22,5 +22,19 @@ type ProfileResponse struct {
 	Username string `json:"username"`
 	Nickname string `json:"nickname"`
 	Avatar   string `json:"avatar"`
+	Mobile   string `json:"mobile"`
+	Email    string `json:"email"`
 	IsSuper  bool   `json:"isSuper"`
+}
+
+type UpdateProfileRequest struct {
+	Nickname string `json:"nickname"`
+	Avatar   string `json:"avatar"`
+	Mobile   string `json:"mobile"`
+	Email    string `json:"email"`
+}
+
+type ChangePasswordRequest struct {
+	OldPassword string `json:"oldPassword"`
+	NewPassword string `json:"newPassword"`
 }

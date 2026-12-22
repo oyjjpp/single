@@ -45,3 +45,20 @@ func (r *Repository) FindUserByID(ctx context.Context, tenantID, userID uint64) 
 func (r *Repository) CreateLoginLog(ctx context.Context, log *LoginLog) error {
 	return r.db.WithContext(ctx).Create(log).Error
 }
+
+func (r *Repository) UpdateProfile(ctx context.Context, tenantID, userID uint64, nickname, avatar, mobile, email string) error {
+	return r.db.WithContext(ctx).Model(&AdminUser{}).
+		Where("tenant_id = ? AND id = ? AND deleted_at IS NULL", tenantID, userID).
+		Updates(map[string]any{
+			"nickname": nickname,
+			"avatar":   avatar,
+			"mobile":   mobile,
+			"email":    email,
+		}).Error
+}
+
+func (r *Repository) UpdatePassword(ctx context.Context, tenantID, userID uint64, password string) error {
+	return r.db.WithContext(ctx).Model(&AdminUser{}).
+		Where("tenant_id = ? AND id = ? AND deleted_at IS NULL", tenantID, userID).
+		Update("password", password).Error
+}

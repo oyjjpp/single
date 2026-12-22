@@ -15,6 +15,15 @@ export async function fetchProfile() {
   return data.data
 }
 
+export async function updateProfile(payload: { nickname: string; avatar: string; mobile: string; email: string }) {
+  const { data } = await http.put<ApiBody<UserProfile>>('/auth/profile', payload)
+  return data.data
+}
+
+export async function changePassword(payload: { oldPassword: string; newPassword: string }) {
+  await http.put('/auth/password', payload)
+}
+
 export async function fetchPermissions() {
   const { data } = await http.get<ApiBody<string[]>>('/auth/permissions')
   return data.data ?? []

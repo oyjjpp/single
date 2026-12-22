@@ -20,6 +20,8 @@ type AdminUser struct {
 	Password string `gorm:"column:password"`
 	Nickname string `gorm:"column:nickname"`
 	Avatar   string `gorm:"column:avatar"`
+	Mobile   string `gorm:"column:mobile"`
+	Email    string `gorm:"column:email"`
 	Status   int8   `gorm:"column:status"`
 	IsSuper  int8   `gorm:"column:is_super"`
 }

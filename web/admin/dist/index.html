@@ -5,8 +5,16 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>管理后台</title>
-    <script type="module" crossorigin src="/assets/index-BfBTFSJa.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-Cnglufvj.css">
+    <script>
+      try {
+        if (localStorage.getItem('admin_theme') === 'dark') {
+          document.documentElement.classList.add('dark')
+          document.documentElement.style.colorScheme = 'dark'
+        }
+      } catch (e) {}
+    </script>
+    <script type="module" crossorigin src="/assets/index-CykXScto.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-e1z0uxZK.css">
   </head>
   <body>
     <div id="app"></div>

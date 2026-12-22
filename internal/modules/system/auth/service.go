@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -119,14 +120,77 @@ func (s *Service) Profile(ctx context.Context, principal platformauth.Principal)
 		}
 		return nil, err
 	}
+	return toProfile(user), nil
+}
+
+func (s *Service) UpdateProfile(ctx context.Context, principal platformauth.Principal, req UpdateProfileRequest) (*ProfileResponse, error) {
+	user, err := s.repo.FindUserByID(ctx, principal.TenantID, principal.UserID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrUnauthorized
+		}
+		return nil, err
+	}
+
+	nickname := strings.TrimSpace(req.Nickname)
+	if nickname == "" {
+		nickname = user.Username
+	}
+	avatar := strings.TrimSpace(req.Avatar)
+	mobile := strings.TrimSpace(req.Mobile)
+	email := strings.TrimSpace(req.Email)
+	if email != "" && !strings.Contains(email, "@") {
+		return nil, apperrors.BadRequest("邮箱格式不正确")
+	}
+	if err := s.repo.UpdateProfile(ctx, principal.TenantID, principal.UserID, nickname, avatar, mobile, email); err != nil {
+		return nil, err
+	}
+	user.Nickname = nickname
+	user.Avatar = avatar
+	user.Mobile = mobile
+	user.Email = email
+	return toProfile(user), nil
+}
+
+func (s *Service) ChangePassword(ctx context.Context, principal platformauth.Principal, req ChangePasswordRequest) error {
+	if strings.TrimSpace(req.OldPassword) == "" || strings.TrimSpace(req.NewPassword) == "" {
+		return apperrors.BadRequest("请填写原密码和新密码")
+	}
+	if len(req.NewPassword) < 6 {
+		return apperrors.BadRequest("密码至少 6 位")
+	}
+	if req.OldPassword == req.NewPassword {
+		return apperrors.BadRequest("新密码不能与原密码相同")
+	}
+
+	user, err := s.repo.FindUserByID(ctx, principal.TenantID, principal.UserID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return apperrors.ErrUnauthorized
+		}
+		return err
+	}
+	if !platformauth.CheckPassword(user.Password, req.OldPassword) {
+		return apperrors.BadRequest("原密码不正确")
+	}
+	hashed, err := platformauth.HashPassword(req.NewPassword)
+	if err != nil {
+		return err
+	}
+	return s.repo.UpdatePassword(ctx, principal.TenantID, principal.UserID, hashed)
+}
+
+func toProfile(user *AdminUser) *ProfileResponse {
 	return &ProfileResponse{
 		ID:       user.ID,
 		TenantID: user.TenantID,
 		Username: user.Username,
 		Nickname: user.Nickname,
 		Avatar:   user.Avatar,
+		Mobile:   user.Mobile,
+		Email:    user.Email,
 		IsSuper:  user.IsSuper == 1,
-	}, nil
+	}
 }
 
 func (s *Service) Permissions(ctx context.Context, principal platformauth.Principal) ([]string, error) {

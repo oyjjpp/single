@@ -60,6 +60,8 @@ make build
 | POST | `/api/v1/admin/auth/refresh` | 刷新 Token |
 | POST | `/api/v1/admin/auth/logout` | 退出 |
 | GET | `/api/v1/admin/auth/me` | 当前用户 |
+| PUT | `/api/v1/admin/auth/profile` | 更新个人资料 |
+| PUT | `/api/v1/admin/auth/password` | 修改当前用户密码 |
 | GET | `/api/v1/admin/auth/permissions` | 当前用户权限编码 |
 | GET | `/api/v1/admin/menus` | 当前用户菜单树 |
 | GET/POST/PUT/DELETE | `/api/v1/admin/users` | 用户增删改查、状态、角色分配 |

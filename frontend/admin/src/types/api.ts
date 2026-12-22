@@ -16,6 +16,8 @@ export interface UserProfile {
   username: string
   nickname: string
   avatar: string
+  mobile: string
+  email: string
   isSuper: boolean
 }
 

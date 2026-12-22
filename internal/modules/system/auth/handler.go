@@ -71,6 +71,43 @@ func (h *Handler) Me(c *gin.Context) {
 	response.OK(c, result)
 }
 
+func (h *Handler) UpdateProfile(c *gin.Context) {
+	principal, ok := platformauth.GetPrincipal(c)
+	if !ok {
+		response.Fail(c, apperrors.ErrUnauthorized)
+		return
+	}
+	var req UpdateProfileRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, apperrors.ErrBadRequest)
+		return
+	}
+	result, err := h.service.UpdateProfile(c.Request.Context(), principal, req)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+func (h *Handler) ChangePassword(c *gin.Context) {
+	principal, ok := platformauth.GetPrincipal(c)
+	if !ok {
+		response.Fail(c, apperrors.ErrUnauthorized)
+		return
+	}
+	var req ChangePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, apperrors.ErrBadRequest)
+		return
+	}
+	if err := h.service.ChangePassword(c.Request.Context(), principal, req); err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, gin.H{})
+}
+
 func (h *Handler) Permissions(c *gin.Context) {
 	principal, ok := platformauth.GetPrincipal(c)
 	if !ok {

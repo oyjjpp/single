@@ -44,6 +44,12 @@ export function addMenuRoutes(router: Router, menus: MenuItem[]) {
         component: () => import('@/views/dashboard/index.vue'),
         meta: { title: '工作台' },
       },
+      {
+        path: 'profile',
+        name: 'Profile',
+        component: () => import('@/views/profile/index.vue'),
+        meta: { title: '个人设置' },
+      },
       ...children,
     ],
   }

@@ -107,6 +107,8 @@ func NewRouter(deps RouterDeps) (*gin.Engine, error) {
 		{
 			secured.POST("/auth/logout", authHandler.Logout)
 			secured.GET("/auth/me", authHandler.Me)
+			secured.PUT("/auth/profile", authHandler.UpdateProfile)
+			secured.PUT("/auth/password", authHandler.ChangePassword)
 			secured.GET("/auth/permissions", authHandler.Permissions)
 			secured.GET("/menus", menuHandler.Current)
 			secured.GET("/departments", deptHandler.Options)
