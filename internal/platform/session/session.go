@@ -10,7 +10,7 @@ import (
 	"admin-system/internal/platform/cache"
 )
 
-// Record is the Redis payload for one login session.
+// Record is the cache payload for one login session.
 type Record struct {
 	RefreshToken string `json:"refreshToken"`
 	Username     string `json:"username"`
@@ -30,10 +30,10 @@ type Item struct {
 }
 
 type Store struct {
-	cache *cache.Client
+	cache cache.Store
 }
 
-func NewStore(cacheClient *cache.Client) *Store {
+func NewStore(cacheClient cache.Store) *Store {
 	return &Store{cache: cacheClient}
 }
 

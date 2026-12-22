@@ -20,11 +20,11 @@ const menuCacheTTL = 10 * time.Minute
 
 type Service struct {
 	repo       *Repository
-	cache      *cache.Client
+	cache      cache.Store
 	permission *permission.Service
 }
 
-func NewService(repo *Repository, cacheClient *cache.Client, permissionService *permission.Service) *Service {
+func NewService(repo *Repository, cacheClient cache.Store, permissionService *permission.Service) *Service {
 	return &Service{repo: repo, cache: cacheClient, permission: permissionService}
 }
 

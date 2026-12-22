@@ -25,7 +25,7 @@ type userStatus struct {
 	IsSuper  int8
 }
 
-func Authenticate(tokens *auth.TokenManager, cacheClient *cache.Client, db *gorm.DB) gin.HandlerFunc {
+func Authenticate(tokens *auth.TokenManager, cacheClient cache.Store, db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		if !strings.HasPrefix(header, "Bearer ") {

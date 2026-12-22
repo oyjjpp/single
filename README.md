@@ -4,8 +4,11 @@ Go + Vue 模块化单体管理后台。当前已具备登录鉴权、RBAC、数�
 
 ## 技术栈
 
-- 后端：Go 1.26 + Gin + GORM + MySQL 8.4 + Redis 7 + Zap + Viper
-- 认证：JWT Access Token + Refresh Token，会话写入 Redis
+- 后端：Go 1.26 + Gin + GORM + Zap + Viper
+- 数据库：MySQL、PostgreSQL、SQL Server、Oracle，通过 `database.driver` 切换
+- 缓存：Redis 或内存，通过 `cache.driver` 切换
+- 对象存储：本地、阿里云 OSS、腾讯云 COS、华为云 OBS，通过 `storage.driver` 切换
+- 认证：JWT Access Token + Refresh Token，会话写入缓存
 - 前端：Vue 3 + TypeScript + Vite + Element Plus + Pinia + Vue Router
 - 部署：前端构建产物输出到 `web/admin/dist`，由 Go `embed` 嵌入
 
@@ -180,14 +183,31 @@ make build
 
 默认读取 `configs/config.yaml`。`APP_ENV=production` 时读取 `configs/config.prod.yaml`。
 
-可用环境变量覆盖：`MYSQL_DSN`、`REDIS_ADDR`、`REDIS_PASSWORD`、`JWT_SECRET`、`HTTP_ADDR`、`STORAGE_LOCAL_DIR`。
+可用环境变量覆盖：`DATABASE_DRIVER`、`DATABASE_DSN`、`MYSQL_DSN`、`CACHE_DRIVER`、`REDIS_ADDR`、`REDIS_PASSWORD`、`JWT_SECRET`、`HTTP_ADDR`、`STORAGE_DRIVER`、`STORAGE_LOCAL_DIR`。
 
 生产环境必须通过环境变量注入数据库 DSN 和 JWT 密钥，不要把真实密钥提交到仓库。
 
 本地开发默认值：
 
-- MySQL：`127.0.0.1:3309`，库名 `admin_system`，用户 `admin`
-- Redis：`127.0.0.1:6380`
+- 数据库：MySQL `127.0.0.1:3309`，库名 `admin_system`，用户 `admin`
+- 缓存：Redis `127.0.0.1:6380`
+- 对象存储：本地目录 `data/uploads`
+
+切换示例：
+
+```yaml
+database:
+  driver: postgres
+  dsn: "host=127.0.0.1 user=admin password=admin dbname=admin_system port=5433 sslmode=disable"
+
+cache:
+  driver: memory
+
+storage:
+  driver: aliyun
+```
+
+PostgreSQL 可用 `docker compose --profile postgres up -d` 启动，映射端口 `5433`。
 
 ## 后续阶段
 

@@ -20,10 +20,10 @@ const permissionCacheTTL = 10 * time.Minute
 // Service is the single source of permission decisions.
 type Service struct {
 	db    *gorm.DB
-	cache *cache.Client
+	cache cache.Store
 }
 
-func NewService(db *gorm.DB, cacheClient *cache.Client) *Service {
+func NewService(db *gorm.DB, cacheClient cache.Store) *Service {
 	return &Service{db: db, cache: cacheClient}
 }
 

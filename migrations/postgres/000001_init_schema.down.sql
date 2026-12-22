@@ -1,0 +1,1 @@
+-- seed is rolled back with schema drop

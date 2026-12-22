@@ -23,12 +23,12 @@ const maxLoginFailures = 5
 type Service struct {
 	repo       *Repository
 	tokens     *platformauth.TokenManager
-	cache      *cache.Client
+	cache      cache.Store
 	permission *permission.Service
 	sessions   *session.Store
 }
 
-func NewService(repo *Repository, tokens *platformauth.TokenManager, cacheClient *cache.Client, permissionService *permission.Service, sessions *session.Store) *Service {
+func NewService(repo *Repository, tokens *platformauth.TokenManager, cacheClient cache.Store, permissionService *permission.Service, sessions *session.Store) *Service {
 	return &Service{repo: repo, tokens: tokens, cache: cacheClient, permission: permissionService, sessions: sessions}
 }
 

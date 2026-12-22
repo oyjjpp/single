@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
@@ -34,9 +33,8 @@ type RouterDeps struct {
 	Config     *Config
 	Log        *zap.Logger
 	DB         *gorm.DB
-	Redis      *redis.Client
 	Tokens     *platformauth.TokenManager
-	Cache      *cache.Client
+	Cache      cache.Store
 	Permission *permission.Service
 }
 
@@ -59,11 +57,11 @@ func NewRouter(deps RouterDeps) (*gin.Engine, error) {
 	r.GET("/readyz", func(c *gin.Context) {
 		sqlDB, err := deps.DB.DB()
 		if err != nil || sqlDB.Ping() != nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"code": 503, "message": "mysql unavailable"})
+			c.JSON(http.StatusServiceUnavailable, gin.H{"code": 503, "message": "database unavailable"})
 			return
 		}
-		if err := deps.Redis.Ping(c.Request.Context()).Err(); err != nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"code": 503, "message": "redis unavailable"})
+		if err := deps.Cache.Ping(c.Request.Context()); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"code": 503, "message": "cache unavailable"})
 			return
 		}
 		response.OK(c, gin.H{"status": "ready"})
@@ -119,12 +117,12 @@ func NewRouter(deps RouterDeps) (*gin.Engine, error) {
 	configService := sysconfig.NewService(configRepo)
 	configHandler := sysconfig.NewHandler(configService)
 
-	localStore, err := storage.NewLocalStore(deps.Config.Storage.LocalDir)
+	objectStore, err := storage.Open(deps.Config.Storage.Platform())
 	if err != nil {
 		return nil, err
 	}
 	fileRepo := file.NewRepository(deps.DB)
-	fileService := file.NewService(fileRepo, localStore, int64(deps.Config.Storage.MaxSizeMB)<<20)
+	fileService := file.NewService(fileRepo, objectStore, int64(deps.Config.Storage.MaxSizeMB)<<20)
 	fileHandler := file.NewHandler(fileService)
 
 	require := func(code string) gin.HandlerFunc {

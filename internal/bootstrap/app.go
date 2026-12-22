@@ -34,22 +34,29 @@ func NewApp() (*App, error) {
 		return nil, err
 	}
 
-	db, err := OpenMySQL(cfg.MySQL, cfg.App.Env)
+	db, err := OpenDatabase(cfg.Database, cfg.App.Env)
 	if err != nil {
 		return nil, err
 	}
 	if cfg.Migrate.Enabled {
-		if err := RunMigrations(db); err != nil {
+		if err := RunMigrations(db, cfg.Database.Driver); err != nil {
 			return nil, err
 		}
 	}
 
-	rdb, err := OpenRedis(cfg.Redis)
+	var cacheClient cache.Store
+	if cfg.Cache.Driver == cache.DriverMemory {
+		cacheClient, err = cache.Open(cfg.Cache.Driver, nil)
+	} else {
+		rdb, redisErr := OpenRedis(cfg.Redis)
+		if redisErr != nil {
+			return nil, redisErr
+		}
+		cacheClient, err = cache.Open(cfg.Cache.Driver, rdb)
+	}
 	if err != nil {
 		return nil, err
 	}
-
-	cacheClient := cache.New(rdb)
 	tokens := platformauth.NewTokenManager(cfg.JWT.Issuer, cfg.JWT.Secret, cfg.JWT.AccessTTL, cfg.JWT.RefreshTTL)
 	permissionService := permission.NewService(db, cacheClient)
 
@@ -57,7 +64,6 @@ func NewApp() (*App, error) {
 		Config:     cfg,
 		Log:        log,
 		DB:         db,
-		Redis:      rdb,
 		Tokens:     tokens,
 		Cache:      cacheClient,
 		Permission: permissionService,

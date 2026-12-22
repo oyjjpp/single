@@ -9,11 +9,22 @@ http:
   idle_timeout: 60s
   max_header_bytes: 1048576
 
+database:
+  driver: mysql
+  dsn: "admin:admin@tcp(127.0.0.1:3309)/admin_system?charset=utf8mb4&parseTime=True&loc=Local&multiStatements=true"
+  max_open_conns: 50
+  max_idle_conns: 10
+  conn_max_lifetime: 30m
+
+# Legacy mysql.* keys still work when database.dsn is empty.
 mysql:
   dsn: "admin:admin@tcp(127.0.0.1:3309)/admin_system?charset=utf8mb4&parseTime=True&loc=Local&multiStatements=true"
   max_open_conns: 50
   max_idle_conns: 10
   conn_max_lifetime: 30m
+
+cache:
+  driver: redis
 
 redis:
   addr: "127.0.0.1:6380"
@@ -34,5 +45,24 @@ migrate:
   enabled: true
 
 storage:
-  local_dir: data/uploads
+  driver: local
   max_size_mb: 10
+  local:
+    dir: data/uploads
+  aliyun:
+    endpoint: ""
+    bucket: ""
+    access_key_id: ""
+    access_key_secret: ""
+    prefix: ""
+  tencent:
+    bucket_url: ""
+    secret_id: ""
+    secret_key: ""
+    prefix: ""
+  huawei:
+    endpoint: ""
+    bucket: ""
+    access_key: ""
+    secret_key: ""
+    prefix: ""

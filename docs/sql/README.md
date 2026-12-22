@@ -5,7 +5,7 @@
 - DDL 只保留最终表结构：[`schema.sql`](schema.sql)
 - 种子和权限数据按版本保留 `000002` 到 `000007` 的 `*.up.sql`
 
-服务启动时仍以仓库根目录 `migrations/` 为准，由 golang-migrate 自动执行。历史建表和回滚脚本只放在 `migrations/`，不在本目录重复保存。
+服务启动时仍以仓库根目录 `migrations/` 为准。MySQL 使用根目录脚本；PostgreSQL、SQL Server、Oracle 分别使用 `migrations/postgres`、`migrations/sqlserver`、`migrations/oracle`。历史建表和回滚脚本只放在 `migrations/`，不在本目录重复保存。`schema.sql` 仍是 MySQL 最终 DDL。
 
 ## 文件说明
 
